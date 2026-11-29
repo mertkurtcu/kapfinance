@@ -1,0 +1,92 @@
+# Kapfinance — Financial report specification
+
+**29 November 2026 | Observed archive format, version 0.1 (proposed)**
+
+This is a specification of observed supplied KAP exports, not an official KAP schema or assurance that all KAP templates are covered. V = observed; P = parser requirement; U = unresolved. All examples use original filename identifiers and reported amounts, not market data. Amounts are unscaled unless stated.
+
+## 1. Corpus and sampling
+
+The two combined RARs contain 7,604 `.xls` members across 11 nominal quarters. Period counts: 2024 Q1 616, Q2 705, Q3 633, Q4 728; 2025 Q1 648, Q2 738, Q3 655, Q4 764; 2026 Q1 672, Q2 782, Q3 663. Separate quarterly RARs duplicate newer archive inventory by name/size/CRC. The archive has 761 report groups and 7,084 group-period pairs; 520 pairs have two filings. Unique numeric filename identifiers: 7,604. No claim of completeness against KAP itself.
+
+32 purposively selected reports were extracted and inspected: ASELS (4), THYAO (4), A1CAP-ACP (4), AKBNK (8), AGESA (8), ADB-ADBNK (4). Main comparison periods 2024 Q1, 2025 Q3, 2025 Q4, 2026 Q3; ADB samples only latter two. These span industrial/defense, aviation, investment services, banking and insurance. All sampled documents have English main headings. The corpus's Turkish-language coverage, other sectors, non-calendar fiscal years and older export formats remain unverified. The samples are purposeful, not statistical.
+
+## 2. Physical format and report metadata (V)
+
+Despite `.xls` suffix, sampled files are HTML documents with Excel-compatible namespaces, `ProgId=Excel.Sheet`, `Generator=Microsoft Excel 11`, UTF-8 metadata, heading with issuer name, `Financial Report`, and body-level fields `Publish Date`, `Disclosure Type`, `Year`, `Period`. They are not binary Excel workbooks. Use byte/content detection, not extension alone. No script execution or network resource fetching; preserve bytes even if parsing fails.
+
+Filename convention `<report_group>_<numeric_id>_<year>_<quarter>.xls`. E.g. `ASELS_1688432_2026_3.xls`: group ASELS, candidate disclosure ID 1688432, body year 2026 and period 3, published 27.10.2026 18:34:03, type FR, issuer heading ASELSAN ELEKTRONİK SANAYİ VE TİCARET A.Ş. Publication timezone is not embedded in this value: store literal and local timestamp, mark zone unresolved until policy/source verified. Filename ID is not proof of an authenticated KAP disclosure ID. Do not derive publication from file mtime or observation end date. Report-level dates and filename are cross-checked, not interchangeable.
+
+`financial-header-table` precedes each statement, with `Presentation Currency` and `Nature of Financial Statements`. Metadata is section-scoped first; report-level summary only if consistent. Examples: `TL`, `1.000 TL`, `1.000.000 TL`; `Consolidated`, `Unconsolidated`. Preserve raw text; map confirmed TL to TRY, factors 1, 1000, 1000000. If unknown or conflicting, do not scale or guess. Other currencies not observed in this sample; explicit support requires real fixtures. Reporting currency does not equal functional currency automatically.
+
+## 3. HTML structure and sections
+
+Use outer tables (`//table[not(ancestor::table)]`) and direct rows, not every nested table. ASELS 1688432 has 8 outer tables (four metadata/data pairs) but 731 tables in total, mainly nested row label panels. Typical data row has `taxonomy-nondimensional-context-cell`, `taxonomy-field-title` (nested label), `taxonomy-footnote-cell`, then `taxonomy-context-value col-order-class-*` cells. Abstract/header rows differ, and typed rows use separate captions and additional cells. Read direct DOM cells; reconstruct row/column spans and explicit context relationships. Do not infer facts from nested tables themselves.
+
+| Family | Observed role tokens | Layout / required handling |
+|---|---|---|
+| General | `general_role_210015`, `310003`, `520003`, `610000` | Balance sheet; combined profit/loss + OCI (split by headings while retaining role); indirect cash flow; equity movement matrix |
+| Banks (AKBNK) | `banks_role_210011`, `210500`, `310017`, `420005`, `510007`, `610003` | Balance-sheet assets and liabilities separately; TC/FC/Total per date; profit/loss and OCI separate; banking cash flow; equity |
+| Insurer (AGESA) | `insurance_role_210004`, `310010`, `510004`, `610004` | Balance Sheet; Income Statement including technical/nontechnical sections; insurance cash flow; equity |
+| Other financial (A1CAP-ACP) | general roles | Uses general template in these examples; sector must not be inferred from role alone. |
+
+Role tokens are observed presentation layout IDs, not guaranteed stable official taxonomy concepts. Match role plus header/structure, and flag conflicts. General title examples: `Statement of Financial Position (Balance Sheet)`, `Statement of Profit or Loss and Other Comprehensive Income`, `Statement of cash flows (Indirect Method)`. Banking titles can include `(TFRS 9 Impairment Model Applied)`. Insurers have shorter `Balance Sheet`, `Income Statement`, `Cash Flow Statement`. The legacy four Turkish selectors do not match these English templates.
+
+Equity tables have several header rows, `rowspan`/`colspan`, member hierarchies, `parent` and `column-id` attributes, and separate prior/current row blocks. Preserve every axis, row block and leaf header path. Example ASELS `Equity` → `Equity attributable to owners of parent [member]` → `Issued Capital`; NCI is a separate member. A rectangular flattened DataFrame without context is not sufficient.
+
+## 4. Periods and columns (V)
+
+ASELS 1688432 illustrates:
+
+| Section | Current | Comparative | Extra columns |
+|---|---|---|---|
+| Balance sheet | 30.09.2026 | 31.12.2025 | None (instants) |
+| Income/OCI | 01.01.2026–30.09.2026 | 01.01.2025–30.09.2025 | 01.07.2026–30.09.2026 and 01.07.2025–30.09.2025 |
+| Cash flow | 01.01.2026–30.09.2026 | 01.01.2025–30.09.2025 | None |
+
+ASELS 1561039 annual income has two full-year columns, not a Q4 standalone observation. Q1 duration can equal fiscal YTD and standalone quarter; record actual dates and source heading, not fabricated extra rows. Banks add `TC FC Total` under each instant; amounts reported in presentation TL units, not separate foreign currency-denominated amounts. Store TC/FC/Total as a reported dimension, don't sum all three; validate meaning against official template. For bank 1688323 total assets current TC 2,644,107 + FC 1,553,795 = Total 4,197,902 (million TL). Prior TC 2,302,894 + FC 1,256,056 = Total 3,558,950.
+
+**P:** each cell has instant/duration with actual start/end, current/comparative role, column path and dimensional members. A report's nominal quarter is independent of its observations. Prefer reported quarter columns; derived quarters are opt-in, separate lineage, and only when same compatible accounting basis, currency, scope and taxonomy are verified. Never subtract two different IAS 29 measurement bases silently.
+
+## 5. Accounts, numeric values and missingness
+
+ASELS cash row class `general_role_210015-row-4`, label `Cash and cash equivalents`, note 3; current display `31.845.162`, nested `title="31845162"`; prior `36.159.144` / `36159144`. Scale 1,000 TL means current 31,845,162,000 TRY. `Total assets` current 618,870,910 in thousand TL. Preserve original text, title, raw parsed Decimal, scale, normalized Decimal, footnote, label class, role, row ordinal, and source path. Numeric title is useful evidence, not unconditionally trusted; compare with locale-aware displayed number. Punctuation is Turkish-style even in English headings. Negative values exist (`-7.946.636`); blank and literal `0` are distinct. Unknown punctuation, dashes and ambiguous values require explicit status; avoid float conversion or guessing meaning from label signs.
+
+Repeated populated labels in ASELS balance sheet include `Trade Receivables`, related-party receivables and `Other Receivables` in current/non-current branches. Banks have repeated `Other`, `Loans` and `Public Debt Securities`; insurer technical life/nonlife headings contain repeated written/earned premium labels. Preserve contextual hierarchy and occurrence ordinal. Row role/ordinal and label classes are not a verified stable concept ID. No official account QName was observed in the inspected ASELS row markup; only role/row locators and presentation labels. Investigate authoritative taxonomy artifacts before assigning any official IDs. Do not derive parents from row number alone; retain explicit DOM cues, confidence and unresolved hierarchy.
+
+ASELS 1688432 typed EPS: parent `general_role_310003-row-66` has blank cells; following `new-type-row` has Turkish caption `Sürdürülen Faaliyetlerden Pay Başına Kazanç (Zarar)` and display `580,50000000`, `331,46000000`, `246,21000000`, `135,57000000`, without numeric title in those cells. These are not ordinary monetary totals; don't multiply by the report's thousand factor. Capture typed caption and parent; mark exact unit/denomination unknown until authoritative evidence. This is actual mixed-language structure, not evidence of full Turkish export compatibility.
+
+Counts of direct context-value cells on rows with `taxonomy-field-title` (excludes typed-caption rows and nonfact headers; counts are structural diagnostics, not full observation totals):
+
+| Example / section | Cells | Blank | Literal zero |
+|---|---:|---:|---:|
+| ASELS 1688432 balance | 578 | 402 | 11 |
+| ASELS 1688432 income/OCI | 568 | 400 | 36 |
+| AKBNK 1688323 bank assets | 570 | 0 | 189 |
+| AGESA 1687702 balance | 534 | 2 | 313 |
+| AGESA 1687702 income | 536 | 0 | 190 |
+
+A blank indicates a blank source cell, not necessarily zero, non-applicable or not disclosed. Preserve status; interpretation needs context. `presentation-disabled` is a source marker, not a deletion instruction. Abstract rows are structural, not invented observations. Unknown row types and extraction mismatches must be counted and quarantined.
+
+## 6. Filing versions, scope, inflation and restatements
+
+Examples: AKBNK 1688323 consolidated and 1688326 unconsolidated; AGESA 1687702 unconsolidated and 1687704 consolidated; ADB-ADBNK 1700868 unconsolidated and 1700870 consolidated. All respective pairs are 2026 Q3. Do not label either as duplicate or choose first. A1CAP-ACP 1298196 was unconsolidated in 2024 Q1; 1690050 is consolidated in 2026 Q3. Historical scope is not a company-level constant.
+
+Scale changes: AKBNK 1551575 (2025 Q4) has 1,000 TL, 1688323 (2026 Q3) has 1,000,000 TL; ADB-ADBNK similarly changes. THYAO samples use 1,000,000 TL, ASELS 1,000 TL, AGESA and A1CAP-ACP TL. Preserve original values and scoped scale even after normalization.
+
+ASELS 1561039 (published 24.02.2026 18:27:36) reported 31.12.2025 total assets 431,587,329 thousand TL. Later 1688432 (published 27.10.2026 18:34:03) reports the same date as comparative: 536,532,103 thousand TL. Cash similarly differs: 29,086,476 vs 36,159,144 thousand TL. This verifies changing observations for the same economic date; it does not by itself prove the reason or an amendment relationship. Net monetary position line in 1688432: -7,946,636 thousand TL current YTD; A1CAP-ACP 1690050 cash flow has `INFLATION EFFECT ON CASH AND CASH EQUIVALENTS` -410,358,872 TL. Equity includes `Other Restatements`, `Adjustments Related to Errors`, policy changes, and insurer `Restated Balance`. These are evidence of accounting presentation/reconciliation fields, not enough to establish full IAS 29 policy, price index or restatement basis. Notes and authoritative guidance needed; retain unknown basis and raw markers.
+
+**P:** append-only versions, separate report publication from measurement date, preserve comparative snapshots. No overwrite, latest-only database or point-in-time leakage. Distinguish duplicate bytes from same logical account/date/context and conflicting reported values. Store both conflicting facts; label a filing a correction/supersession only with evidence, not just later publication.
+
+## 7. Validation and unsupported formats
+
+| Case | Required outcome |
+|---|---|
+| Valid general / bank / insurance role | Every applicable leaf context cell parsed or explicitly quarantined with locator |
+| Nested label/footnote tables | Not parsed as standalone financial sections |
+| Missing or conflicting header/currency/scale | Issue with original evidence; normalized values withheld |
+| Duplicate labels / scope / report versions | Multiple immutable observations; no first/last aggregation |
+| Multilingual label, typed EPS, equity dimension | Preserve raw language/caption/path; unsupported normalization flagged |
+| Malformed HTML / binary XLS / unknown role | Retain raw document; typed diagnostic; never misclassify as empty valid report |
+| Valid rounding reconciliation | Check only comparable contexts and report tolerance; discrepancies not auto-corrected |
+
+Regression fixtures should cover all six groups and four selected periods, plus actual Turkish export and additional sectors when obtained. For raw data redistribution, secure rights first; synthetic structurally faithful fixtures may be committed after review. Full corpus validation: count source rows and expected leaf cells per role, distinguish null/zero/invalid, compare sampled values independently, record per-report parse statuses. No new parser implemented as part of this specification.

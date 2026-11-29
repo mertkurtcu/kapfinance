@@ -1,0 +1,105 @@
+# Kapfinance — Proposed software architecture
+
+29 November 2026 | Design proposal, not approved or implemented. Basis: `PROJECT_AUDIT.md` and `FINANCIAL_REPORT_SPECIFICATION.md`.
+
+## 1. Design principles and boundaries
+
+Start from the v1.1.10 package, not a rewrite. Keep `FinancialDataManager` as a compatibility façade. Local files remain the first-class input; acquisition later. Separate immutable source, lossless parsed observations, and optional standardized views. No valuation, market prices, ratios, macro data or portfolio features. No database required for the initial release. Prefer explicit uncertainty over guessed values. No network on import, no implicit downloading during local queries.
+
+## 2. Proposed package organization
+
+```text
+kapfinance/
+  __init__.py                 # curated stable exports
+  financial_data_manager.py   # existing public compatibility façade
+  catalog.py                  # manifest, discovery, issuer/security resolution
+  models.py                   # immutable dataclasses, enums, periods and facts
+  parser/
+    __init__.py               # parse_report entry point and dispatch
+    html.py                   # safe DOM, source cell extraction, header grid
+    metadata.py               # publication, filename and section metadata
+    numbers.py                # locale, unit, Decimal and status
+    sections.py               # role/title resolution and context
+    general.py                # general statement-specific rules
+    banking.py                # banking context rules
+    insurance.py              # insurance context rules
+    equity.py                 # dimensional grid; shared as appropriate
+  taxonomy.py                 # contextual versioned mappings
+  query.py                    # report selection, observation filters, projection
+  storage.py                  # local cache and manifest protocol
+  validation.py               # structural and accounting diagnostics
+  errors.py                   # typed failures and issues
+  client.py                   # future permitted KAP acquisition; not phase 2
+  resources/                  # reviewed versioned taxonomy data (not KAP reports)
+tests/
+  unit/
+  regression/
+  fixtures/                   # synthetic or rights-cleared files
+```
+
+Create modules only when their responsibilities warrant separation; start with shared DOM and general parser. Reuse `lxml` and pandas already in project; `decimal`, `dataclasses`, `enum`, `hashlib`, `pathlib`, `json` from stdlib. Avoid abstract plugin frameworks and unnecessary NumPy use in new core. Keep dependencies unchanged until compatibility and dependency audit. Python 3.9 remains claimed minimum until tested or changed explicitly.
+
+## 3. Data flow and interfaces
+
+```mermaid
+flowchart LR
+    A[Local files or permitted KAP retrieval] --> B[Raw bytes and manifest]
+    B --> C[HTML parser and metadata]
+    C --> D[Parsed observations and issues]
+    D --> E[Structural and accounting validation]
+    D --> F[Versioned taxonomy mapping]
+    E --> G[Query and selection]
+    F --> G
+    G --> H[Long-form DataFrame / typed results]
+    G --> I[Legacy manager pivot with explicit policy]
+```
+
+`catalog` depends on models and raw storage, not parser internals; parser receives bytes and source reference, emits `ParsedReport` plus issues; validation and taxonomy consume parsed immutable records without editing them; query consumes the catalog/results; compatibility manager delegates. Avoid circular imports and implicit global state. Acquisition later produces same raw input object. Public API only exports intended stable entry points.
+
+## 4. Identity and financial model
+
+Use `SourceDocument` identity = SHA-256 exact bytes. Manifest stores every original path/archive member and filename metadata. `Report` identity = local immutable source document + report ordinal (initially one document/one report); separate candidate external disclosure ID and verified external ID. Identical source bytes may be deduplicated physically, but retain every source locator. Distinct source versions for same disclosure ID are retained and conflicting metadata flagged.
+
+`Issuer` is a legal entity, not a ticker; use authenticated KAP issuer ID when available, otherwise a provisional stable local ID with evidence, no cross-group merging. `Security` represents an instrument, with optional authoritative ISIN or security ID; `SymbolAlias` has effective interval and source. Report group is an archive label, not an issuer/security ID. `A1CAP-ACP` resolves through supplied mapping only in its verified coverage; a group split is not proof of shared legal issuer. Historical aliases require effective dates; ambiguity is an error rather than fuzzy merge.
+
+`Report` contains nominal fiscal year/quarter, issuer, scope, publication raw/local time and timezone status, source reference, language indicators, parser version and issues. `Statement` has source role, semantic type/subsection, scoped currency/scale, and original header tree. `Observation` stores source row/cell key, original label/identifier/footnote, instant or duration, current/comparative role, dimensions, unit and scale, raw display/title, parsed Decimal/status, standardized ID only in separate mapping relation, provenance and accounting-basis status. See data dictionary.
+
+Physical identity (source hash, statement occurrence, row/cell locator) never collapses repeated labels. Logical comparison key (issuer, concept identity if verified, period, scope, dimensions, unit, basis) is useful for query, not uniqueness; multiple versions coexist. If source ID or dimensions unavailable, logical matching is uncertain. Keep typed and dimensional axes explicit, including TC/FC/Total and equity leaf member paths.
+
+## 5. Report selection, currency and accounting policy
+
+Use dates in headers, not filename alone. Store reported YTD/quarter independently. No automatic annual-minus-nine-month calculation, particularly where price-level bases differ. Currency/scale scoped per statement or cell, normalized only for confirmed monetary unit. Use Decimal from text/title; never route through float for exact storage. Nonmonetary per-share values, counts and percentages have their own units. Unknown scales/currencies block normalized amount but retain parsed source.
+
+Consolidated, separate and unknown scope distinct. No implicit consolidation preference in canonical queries. Publication timezone unknown prevents an exact timezone-aware as-of assertion until resolved; explicit documented assumption may be selected by caller, not default. Maintain every report and comparative observation. `as_of` filters by known publication time, not economic date. `latest` means selection from eligible source observations using documented version policy, not a destructive overwrite. A later comparative is not automatically an amended filing. IAS 29 measurement base requires affirmative evidence; store accounting standard/price-level date/restatement markers and evidence, null otherwise. Never synthesize inflation adjustments in parser.
+
+## 6. Storage and caching alternatives
+
+| Alternative | Advantages | Drawbacks | Decision |
+|---|---|---|---|
+| In-memory only (current) | Minimal setup | Reparse across sessions; no reproducible metadata or cache invalidation | Keep bounded hot cache, insufficient alone |
+| Local content-addressed files + JSON manifest / JSONL parsed cache | Stdlib, offline, inspectable, reproducible; Decimal as strings | Scans cost time; concurrency requires care | Initial default, optional disk cache |
+| SQLite (stdlib) | Indexed local joins, transactional catalog | Schema migration, additional complexity, locking; decimal representation care | Defer until measured query/index needs |
+| Parquet/Arrow | Efficient bulk research datasets | Optional external dependency; schema, decimal and null portability | Later optional export if benchmarks justify |
+| External database / ORM | Multiuser querying and concurrency | Ops, dependencies, complexity disproportionate to current library | Out of scope initially |
+
+Raw storage can reference existing immutable files rather than copying by default; verify hash before reuse. Optional managed cache with atomic temporary-file rename and manifest version. Cache key `(source_sha256, parser_version, schema_version, parser_config_hash)`; standardized cache additionally taxonomy version. No silent cache hit after source changes; failed parse recorded, retry explicit. Avoid caching DataFrames as canonical data. RAR extraction is an audit tool concern for now; users may extract locally. Do not add archive libraries without justification. Benchmark 7,604-file scan and parsed workload before adding indexing or parallelization.
+
+## 7. Errors and validation
+
+Typed errors for unavailable source, unsupported format, corrupted HTML, ambiguous symbol/selection, invalid period, unresolved unit, and validation failure. `ParseIssue` includes code, severity, file hash, statement/row/cell locator, original evidence and message. Strict mode raises on material structural/metadata failures, preserves diagnostic result; lenient mode returns partial report with explicit issues and completeness counters. No broad catch returning `None` in canonical APIs. Library logger uses `logging.getLogger(__name__)`; no root setup. Legacy missing-result behavior documented separately.
+
+Validation: report/body versus filename metadata; header grid shape; cells accounted for; numeric/title agreement; duplicate logical keys and inconsistent scope; reconciliation with explicit rounding tolerance and compatible contexts only. Never repair facts to make equations balance. Versioned validation policy and machine-readable issues. CI uses synthetic fixtures, local offline tests; integration against authorized archive opt-in; no unapproved network scraping.
+
+## 8. Architecture decision records (proposed)
+
+- ADR-01: retain existing public façade, new canonical long-form model. Wide pivot is convenience only.
+- ADR-02: parse direct DOM via existing lxml instead of `pandas.read_html`; preserve attributes, hierarchy and header spans. Pandas remains presentation/export layer.
+- ADR-03: immutable content-hashed documents; append-only facts; explicit report versions and mapping versions.
+- ADR-04: local file storage first; no database nor new external dependencies absent benchmark.
+- ADR-05: typed dataclasses and Decimal instead of unstructured dicts/float or heavy validation framework.
+- ADR-06: contextual taxonomy mapping; provisional locators distinct from verified official IDs; no label-only merge.
+- ADR-07: strict canonical API, compatibility policy explicitly designed and tested. Financial correctness outweighs reproducing silent misaggregation.
+
+## 9. Approval conditions and implementation boundary
+
+Approve schema, legacy behavior, cache defaults, publication timezone policy and taxonomy authority plan. Source GitHub parity, true Turkish fixtures, typed-unit evidence and KAP terms remain unresolved. Implement incrementally after approval, with real regression tests and commit-specific reports. This document makes no claim of implemented functionality.
