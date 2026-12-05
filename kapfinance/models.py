@@ -1,8 +1,8 @@
-"""Internal, immutable source identities and metadata snapshots (schema v1).
+"""Internal, immutable source identities and metadata snapshots.
 
 No acquisition, metadata inference, or financial statement parsing occurs here.
 """
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from datetime import date, datetime, timezone
 from enum import Enum
 from hashlib import sha256
@@ -46,6 +46,14 @@ def _json_hash(value) -> str:
     return sha256(_canonical(value).encode("utf-8")).hexdigest()
 
 
+def _plain(value):
+    if is_dataclass(value):
+        return asdict(value)
+    if type(value) is tuple:
+        return tuple(_plain(item) for item in value)
+    return value
+
+
 def _aware_utc(value: datetime) -> datetime:
     if type(value) is not datetime or value.utcoffset() is None:
         raise ValueError("Expected an aware datetime")
@@ -55,8 +63,10 @@ def _aware_utc(value: datetime) -> datetime:
 class _Record:
     """Stable JSON envelope; reject unknown serialization versions."""
 
+    _json_version = 1
+
     def to_json(self) -> str:
-        return _canonical({"version": 1, "type": type(self).__name__,
+        return _canonical({"version": self._json_version, "type": type(self).__name__,
                            "data": asdict(self)})
 
     @classmethod
@@ -71,7 +81,7 @@ class _Record:
 
         obj = json.loads(value, object_pairs_hook=unique)
         if (not isinstance(obj, dict) or set(obj) != {"version", "type", "data"}
-                or type(obj["version"]) is not int or obj["version"] != 1
+                or type(obj["version"]) is not int or obj["version"] != cls._json_version
                 or obj["type"] != cls.__name__):
             raise ValueError("Unsupported record envelope")
         data = obj["data"]
@@ -242,6 +252,9 @@ class ReportMetadata(_Record):
     evidence: Tuple[Evidence, ...] = ()
     issues: Tuple[str, ...] = ()
     evidence_revision: str = field(init=False)
+    interpretation_fingerprint: str = field(init=False)
+
+    _json_version = 2
 
     def __post_init__(self):
         if type(self.report_ref) is not SourceReportRef:
@@ -296,6 +309,18 @@ class ReportMetadata(_Record):
         object.__setattr__(self, "evidence_revision",
                            _json_hash([asdict(item) for item in self.evidence]))
 
+        object.__setattr__(self, "interpretation_fingerprint",
+                           sha256(self.canonical_interpretation().encode("utf-8")).hexdigest())
+
+    def canonical_interpretation(self) -> str:
+        """Versioned complete snapshot payload, excluding only the fingerprint."""
+        payload = {item.name: getattr(self, item.name) for item in fields(self)
+                   if item.name != "interpretation_fingerprint"}
+        # asdict handles nested immutable records, without reading the unset digest.
+        payload = {key: _plain(value) for key, value in payload.items()}
+        return _canonical({"type": "ReportMetadataInterpretation", "version": 1,
+                           "data": payload})
+
     @property
     def snapshot_key(self) -> Tuple[str, str, str, str, str]:
         return (self.report_ref.report_id, self.schema_version,
@@ -303,6 +328,8 @@ class ReportMetadata(_Record):
 
     @classmethod
     def _from_data(cls, data):
+        expected_fingerprint = data.pop("interpretation_fingerprint")
+        _digest(expected_fingerprint)
         expected_revision = data.pop("evidence_revision")
         _digest(expected_revision)
         data["report_ref"] = SourceReportRef(**data["report_ref"])
@@ -324,4 +351,25 @@ class ReportMetadata(_Record):
         result = cls(**data)
         if result.evidence_revision != expected_revision:
             raise ValueError("Evidence revision does not match serialized evidence")
+        if result.interpretation_fingerprint != expected_fingerprint:
+            raise ValueError("Interpretation fingerprint does not match serialized metadata")
         return result
+
+
+class SnapshotCollisionError(ValueError):
+    """Different interpretations claim the same five-part snapshot key."""
+
+
+def assert_snapshot_compatible(existing: ReportMetadata, incoming: ReportMetadata) -> None:
+    """Guard reuse of an existing key; no mutation, storage, or implicit selection.
+
+    Different keys are a caller error. Compare both canonical payload and digest
+    so even a hypothetical digest collision cannot authorize replacement.
+    """
+    if type(existing) is not ReportMetadata or type(incoming) is not ReportMetadata:
+        raise TypeError("Expected two ReportMetadata records")
+    if existing.snapshot_key != incoming.snapshot_key:
+        raise ValueError("Snapshot keys differ; compare only records sharing a key")
+    if (existing.interpretation_fingerprint != incoming.interpretation_fingerprint
+            or existing.canonical_interpretation() != incoming.canonical_interpretation()):
+        raise SnapshotCollisionError("Conflicting interpretations for snapshot key")
