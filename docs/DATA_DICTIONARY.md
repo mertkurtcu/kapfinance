@@ -137,9 +137,9 @@ AKBNK 1688323 assets current total 4,197,902 million TL; TC 2,644,107 and FC 1,5
 ASELS typed EPS raw `580,50000000`, parsed Decimal `580.50000000` if locale confirmed; unit per_share, denomination/scale unresolved, normalized null. Do not scale with monetary header. Original Turkish caption remains even with English parent label.
 
 
-## Phase 2A.3 internal source/metadata contract (candidate)
+## Phase 2A.3 internal source/metadata contract (accepted)
 
-The following describes the locally implemented `kapfinance.models` types; it supersedes corresponding proposed field names above, not the broader observation schema. Package remains 1.1.10; internal metadata JSON format is independently versioned. Acceptance pending final review and CI.
+The following describes the locally implemented `kapfinance.models` types; it supersedes corresponding proposed field names above, not the broader observation schema. Package remains 1.1.10; internal metadata JSON format is independently versioned. Phase 2A.3 accepted after final Windows and remote CI verification at `6a26cb3`; Phase 2A.4 maintainer merge approval and verified merge remain pending.
 
 | Field / method | Type | Invariant |
 |---|---|---|
@@ -174,3 +174,7 @@ The following describes the locally implemented `kapfinance.models` types; it su
 For non-null verified identifiers/URL, all AUTHORITATIVE + VERIFIED literals for the exact field must agree with the selected value. Other evidence (including explicit CONFLICT) remains untouched; contradictory authoritative verified claims require unresolved None until externally resolved. Caller verifies actual KAP authority; model checks structure, not authentication. Named-zone candidate offsets from caller-supplied rules are attestations; model never loads a timezone DB implicitly. Use a caller-loaded keyed ZoneInfo helper for transition-aware resolution. No UTC if rules unavailable or ambiguity/gap unresolved. See `IMPLEMENTATION_PLAN.md` for canonical encoding, URL syntax and exact guard contract.
 
 ReportMetadata and SourceLocation JSON envelope version 2 rejects old v1 payloads; no automatic migration for unreleased internal models. Other existing records and new PublicationTimeResolution use v1. Key reuse must use `assert_snapshot_compatible`: same key plus identical canonical payload/digest only; conflicts raise and must not overwrite. Independent capture event IDs are deferred to 2B and must not collapse otherwise identical captures via location_key. No persistence or catalog implemented in 2A.3.
+
+## Phase 2A.4 contract confirmation — 5 December 2026
+
+The implemented internal source/metadata fields and v2 envelopes above are accepted; final independent review identified no additional blocking model defect. This does not implement or accept the proposed broader issuer/statement/observation schema. Unknown nulls and explicit unknown enums, blank raw literals, ordered contradictory evidence, and independent report/capture/extraction identities must remain distinct in Phase 2B. R4 capture-event ID design and atomic conflict retention are not yet implemented. `verified_correction_of` remains a structurally validated caller assertion requiring external authority during extraction; verified IDs/URLs require linked evidence, not merely syntax. Fingerprints detect changed payloads when the original digest is retained, not deliberate rehashing or authenticity. SourceLocation v2 has evidence linkage and structural validation, not a metadata interpretation digest; only ReportMetadata v2 carries that fingerprint. Future storage verification must preserve source bytes and capture evidence. See PROJECT_STATUS.md and ROADMAP.md for acceptance status and handoff.

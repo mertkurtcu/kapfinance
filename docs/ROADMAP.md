@@ -91,3 +91,23 @@ Supersedes the earlier pre-merge status above. Phase 2A.2 accepted: at `4444c1a8
 | 2B | Source catalog and metadata extraction | Blocked; R4 independent capture-event identity required before catalog persistence |
 
 No new runtime dependencies, parser changes, raw reports, storage/catalog or acquisition. R5 nested JSON exception consistency and R6 OS-level isolation are documented limitations; F-001/F-002 remain outside 2A.3. See `IMPLEMENTATION_PLAN.md` and `PROJECT_STATUS.md` for evidence, contract amendments and verification limitations. Local patch delivery required (GitHub HTTP 403); no remote changes made by this implementation session.
+
+## Phase 2A.4 final acceptance gate — 5 December 2026
+
+Supersedes earlier pending-CI status. Phase 2A.2 accepted (24/24 at `4444c1a`); Phase 2A.3 accepted (24/24 at `6a26cb3`, 154 source and installed tests each in all jobs; maintainer Windows 47/154/154). Final independent review at `6a26cb3f6e0c4d3dd7404cd12133a3eeae903aad`: 47 original and 154 source + 154 installed tests on Linux Python 3.13.5, wheel and dependency checks passed, protected files unchanged. No additional blocking source defect found within scope. See PROJECT_STATUS.md for verified evidence and limitations.
+
+**READY FOR MAINTAINER MERGE APPROVAL**: code implementation and verification complete at reviewed HEAD; formal merge authorization, final documentation commit and its new CI, actual merge and post-merge main CI pending. Do not mark Phase 2A closed until merge verified. Preserve incremental history with a merge commit; no squash/rebase unless explicitly approved. Do not create a release/tag or publish to PyPI.
+
+### Handoff for 04B — Source Catalog & Metadata Extraction (planning only)
+
+Prerequisite: verify Phase 2A merge and main CI, identify exact main baseline, inspect current repository and approve a scoped Phase 2B plan before creating a branch or modifying source.
+
+- Keep exact original bytes and SHA-256 independent of interpretation. Preserve all locations, original archive names and duplicate member occurrences. Hash before decoding; check identity before reuse. No raw report redistribution without authorization.
+- Establish explicit deterministic report enumeration per document before constructing SourceReportRef; never default unknown or unconfirmed multi-report structures to ordinal zero. Quarantine unsupported/ambiguous structures with diagnostics and retained source.
+- R4: independent capture-event IDs and append-only capture records, even when byte digest, location key and retrieval time match or are unknown. Physical storage may deduplicate bytes but must not erase locations or capture events.
+- Preserve the five-part snapshot key, independent ordered evidence revision and full interpretation fingerprint. Before reusing a key, invoke assert_snapshot_compatible; reject or quarantine conflicts, never overwrite, retain both payloads/evidence and diagnostics. Define atomic/concurrent insertion and conflict retention before catalog persistence. Distinct keys/byte versions coexist.
+- Extract candidate filename metadata separately from body and verified authority; do not promote a candidate to official ID by inference. Preserve empty literals, leading zeros, unknowns and contradictions. Apply exact evidence-link rules; actual KAP authority and correction relationships require external corroboration.
+- Preserve local/raw publication, timezone provenance and rule source separately from retrieval and fiscal periods. Explicit fixed-offset or caller-loaded timezone resolution; unresolved, nonexistent or ambiguous publication remains UTC None; assumed provenance is not verified. No point-in-time eligibility invented.
+- Plan source discovery and metadata validation only (not full statement observation parsing). Synthetic tests and rights-cleared, local opt-in real fixtures: stratify representative general, bank, insurer and TR/EN examples; independent source comparisons; log unsupported structures and disagreements. Validate source bytes, distinct captures, duplicate reports, identity stability, same-key conflicts, deterministic replay, unknowns, correction evidence and publication boundaries. Require complete traceability, no silent loss, offline tests, protected public API/parser and all 12 CI combinations, installed-wheel tests, documentation and maintainer review. Agree measurable acceptance criteria before implementation.
+
+R5/R6 and F-001/F-002 remain documented debt; legacy numeric fix requires a later approved parser phase. No Phase 2B implementation or branch created by this review.
