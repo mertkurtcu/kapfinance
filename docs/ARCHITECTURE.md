@@ -1,6 +1,6 @@
 # Kapfinance — Proposed software architecture
 
-29 November 2026 | Broader design proposal; Phase 2A.3 internal source/metadata candidate described in the addendum below (final review pending). Basis: `PROJECT_AUDIT.md` and `FINANCIAL_REPORT_SPECIFICATION.md`.
+29 November 2026 | Broader design proposal; Phase 2A accepted and merged, Phase 2B.0 approved with amendments and only 2B.1 authorized (see latest addendum). Basis: `PROJECT_AUDIT.md` and `FINANCIAL_REPORT_SPECIFICATION.md`.
 
 ## 1. Design principles and boundaries
 
@@ -121,3 +121,11 @@ R4: independent capture-event identity/append-only retention is a Phase 2B prere
 ADR-08 through ADR-11 are accepted Phase 2A internal architecture (project management accepted the R1–R3 and JSON v2 amendments). Final review of `6a26cb3` found no additional acceptance-blocking source issue within the agreed scope; all 24 matrix jobs passed 154 source and 154 installed cases each. No source change in this review. Earlier candidate language is historical; later catalog/observation/query architecture remains proposed, not implemented. See PROJECT_STATUS.md for evidence and ROADMAP.md for the 04B handoff.
 
 At the catalog boundary, exact-byte document identity, explicit physical report ordinal, five-part logical snapshot key, ordered evidence digest and complete interpretation fingerprint remain separate. Same-key reuse must fail closed using assert_snapshot_compatible and compare payload as well as digest; persistence, atomicity and retention of conflicting records remain Phase 2B work. Capture-event identity must be independent of the location key. Evidence authority, correction relationships and named-zone rule authenticity are caller/extractor responsibilities. Unresolved/ambiguous/gap times cannot be normalized. No new dependencies, storage, acquisition or parser changes. Merge approval and verified merge remain pending; Phase 2B not authorized.
+
+## Phase 2B.0 approved architecture and 2B.1 boundary — 5 December 2026
+
+The accepted Phase 2A baseline remains unchanged. Separate local byte ingestion from acquisition, physical enumeration, evidence-first metadata extraction and persistent catalog operations. CaptureEvent (UUID4) supplies model-level R4 identity independently of the existing location key and exact-byte document hash. New events and replay requests are separate; a pure same-ID compatibility guard compares the complete canonical event payload. An ingestion-result guard additionally compares SourceDocument and exact bytes. No registry or deduplication is implemented yet.
+
+Ingestion is local/offline only, with no format classification, parser or report references. Trust only caller-controlled local regular files; symlinks are followed according to OS semantics, obvious remote/device locators rejected, and network mounts/concurrent source mutation are caller responsibilities (not a race-proof sandbox). Buffer input with an explicit byte limit, no truncation or invented hash; caller supplies already-extracted archive member bytes without filesystem extraction. No clock or filesystem mtime supplies retrieval time; no catalog acceptance time exists until actual persistence.
+
+For future milestones, deterministic fail-closed enumeration, restricted lxml, evidence-first extraction, separate source/interpretation transactions and fail-closed collision quarantine are approved design principles, not implemented here. Scoped companion fields/keys/guard need 2B.3 approval; backend and BLOB decisions are provisional pending workload measurements. R5 nested legacy JSON exceptions remain; new capture JSON normalizes expected malformed nested input at its boundary. R6 socket guard is not OS isolation. No new runtime dependencies, public exports or legacy parser changes.

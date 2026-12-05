@@ -111,3 +111,19 @@ Prerequisite: verify Phase 2A merge and main CI, identify exact main baseline, i
 - Plan source discovery and metadata validation only (not full statement observation parsing). Synthetic tests and rights-cleared, local opt-in real fixtures: stratify representative general, bank, insurer and TR/EN examples; independent source comparisons; log unsupported structures and disagreements. Validate source bytes, distinct captures, duplicate reports, identity stability, same-key conflicts, deterministic replay, unknowns, correction evidence and publication boundaries. Require complete traceability, no silent loss, offline tests, protected public API/parser and all 12 CI combinations, installed-wheel tests, documentation and maintainer review. Agree measurable acceptance criteria before implementation.
 
 R5/R6 and F-001/F-002 remain documented debt; legacy numeric fix requires a later approved parser phase. No Phase 2B implementation or branch created by this review.
+
+## Approved Phase 2B sequence — 5 December 2026
+
+Phase 2A is closed at main `9f51b0d9689fb1fc2ffae93f56ae128b8342b1e4`; main CI 12/12 successful (run 47548029608). Phase 2B.0 is accepted with architectural amendments. Only 2B.1 is authorized.
+
+| Gate | Scope | State |
+|---|---|---|
+| 2B.0 | Research and architecture planning | Accepted with amendments |
+| 2B.1 | Exact-byte local ingestion and independent capture identity/replay validation | Authorized; final acceptance pending review and CI |
+| 2B.2 | Format detection and physical report enumeration | Not authorized; actual-source review required |
+| 2B.3 | Evidence-first metadata extraction | Not authorized; companion record contract requires separate approval |
+| 2B.4 | Persistent source catalog and transactions | Not authorized; backend/byte storage decisions conditional on measured requirements |
+| 2B.5 | Representative archive metadata validation | Not authorized; authorized source material required |
+| 2B.6 | Final Phase 2B review and merge preparation | Not authorized |
+
+2B.1 gates: exact bytes and digest, separate independent captures with nullable retrieval times, canonical same-ID compatibility, typed failures with no fabricated source, deterministic versioned serialization, unchanged 154 baseline cases and protected contracts, source/installed wheel checks, all 12 push and 12 PR jobs at reviewed HEAD, maintainer acceptance. Persistent R4 deduplication and conflict retention are explicitly deferred. R5/R6, F-001/F-002 remain; full financial reconciliation and release remain outside 2B.

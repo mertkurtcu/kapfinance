@@ -1,6 +1,6 @@
 # Kapfinance — Financial data dictionary
 
-29 November 2026 | Proposed schema v0.1 | Broader financial schema not implemented; Phase 2A.3 candidate source/metadata contract below supersedes earlier source and metadata field proposals. `?` means nullable/unknown, never a made-up default. Internal stable identifiers are not asserted official KAP identifiers. Decimal serialized as base-10 strings. Dates ISO 8601; publication preserves literal and local timezone resolution separately. Enums support `unknown` where source evidence insufficient.
+29 November 2026 | Proposed broader schema v0.1 | Phase 2A internal contract accepted; 2B.1 additions below. Broader financial schema not implemented. `?` means nullable/unknown, never a made-up default. Internal stable identifiers are not asserted official KAP identifiers. Decimal serialized as base-10 strings. Dates ISO 8601; publication preserves literal and local timezone resolution separately. Enums support `unknown` where source evidence insufficient.
 
 ## Entities and relations
 
@@ -178,3 +178,23 @@ ReportMetadata and SourceLocation JSON envelope version 2 rejects old v1 payload
 ## Phase 2A.4 contract confirmation — 5 December 2026
 
 The implemented internal source/metadata fields and v2 envelopes above are accepted; final independent review identified no additional blocking model defect. This does not implement or accept the proposed broader issuer/statement/observation schema. Unknown nulls and explicit unknown enums, blank raw literals, ordered contradictory evidence, and independent report/capture/extraction identities must remain distinct in Phase 2B. R4 capture-event ID design and atomic conflict retention are not yet implemented. `verified_correction_of` remains a structurally validated caller assertion requiring external authority during extraction; verified IDs/URLs require linked evidence, not merely syntax. Fingerprints detect changed payloads when the original digest is retained, not deliberate rehashing or authenticity. SourceLocation v2 has evidence linkage and structural validation, not a metadata interpretation digest; only ReportMetadata v2 carries that fingerprint. Future storage verification must preserve source bytes and capture evidence. See PROJECT_STATUS.md and ROADMAP.md for acceptance status and handoff.
+
+## Phase 2B.1 internal ingestion records — 5 December 2026
+
+| Record / field | Type and semantics |
+|---|---|
+| CaptureEvent.capture_id | UUID, RFC 4122 variant/version 4; independently generated unless supplied for replay |
+| CaptureEvent.location | Complete immutable SourceLocation; unchanged five-part location key |
+| CaptureEvent.capture_method | Nonblank caller/import method text; not authenticated acquisition |
+| CaptureEvent.provenance | Optional nonblank caller-supplied manifest/batch reference |
+| CaptureEvent.evidence | Ordered immutable tuple of Evidence |
+| SourceDescriptor | Namespace, locator kind, original locator/name, optional member occurrence/verified URL and evidence; no document identity until bytes read |
+| IngestedSource.document | SourceDocument with exact-byte SHA-256 and size |
+| IngestedSource.capture | CaptureEvent; location property delegates to capture.location |
+| IngestedSource.raw_bytes | Exact immutable bytes, including empty |
+| IngestedSource.diagnostics | Computed immutable tuple; EMPTY_SOURCE for zero-length input |
+| Diagnostic | IssueCode, nonblank message, optional source namespace, original locator, attempted capture UUID; in-memory only |
+
+CaptureEvent JSON envelope v1 contains canonical lowercase hyphenated UUID, method, provenance (null if absent), full SourceLocation v2 envelope and ordered Evidence v1 envelopes. JSON keys are sorted, ASCII-escaped and compact; nested location representation must be canonical (retrieval normalized UTC or null). Whitespace and object-key order in input are immaterial; unknown fields/versions, duplicate keys, malformed nested records and non-UUID4 identities fail closed. Complete canonical event payload is replay comparison domain; actual document and bytes are also compared for ingestion-result replay. Neither import nor catalog acceptance timestamp is stored here; retrieval is not filesystem mtime. No report ordinal, official disclosure ID or media type is inferred.
+
+Stable codes: SOURCE_NOT_FOUND, SOURCE_READ_FAILED, EMPTY_SOURCE, INVALID_ARGUMENT, INVALID_CAPTURE_ID, INVALID_CAPTURE_RECORD, CAPTURE_ID_MISMATCH, CAPTURE_PAYLOAD_COLLISION, INCONSISTENT_SOURCE, RESOURCE_LIMIT_EXCEEDED. Failed reads/limits return no successful IngestedSource or fabricated digest. SourceIngestionError carries the diagnostic; expected underlying failures retain their cause. No persistent diagnostics or capture registry is implemented. Existing Phase 2A JSON contracts remain unchanged.
