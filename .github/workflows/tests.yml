@@ -1,0 +1,54 @@
+name: Offline tests and package verification
+
+on:
+  push:
+    branches: [main, feature/phase-2a-foundation]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Python 3.9 has an x64 build for 24.04, but not 26.04.
+        os: [ubuntu-24.04, windows-latest]
+        python: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14']
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Create isolated development environment
+        run: |
+          # Outside the checkout, as required by verify_installed.py.
+          $venv = Join-Path $env:RUNNER_TEMP 'kapfinance-venv'
+          python -m venv $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($IsWindows) {
+            $interpreter = Join-Path $venv 'Scripts/python.exe'
+          } else {
+            $interpreter = Join-Path $venv 'bin/python'
+          }
+          "CI_PYTHON=$interpreter" >> $env:GITHUB_ENV
+      - name: Install pinned development environment
+        run: '& $env:CI_PYTHON -m pip install -r requirements-dev.txt'
+      - name: Verify dependency consistency
+        run: '& $env:CI_PYTHON -m pip check'
+      - name: Run offline source tests
+        run: '& $env:CI_PYTHON -m pytest -q -p no:cacheprovider'
+      - name: Build wheel without dependency downloads
+        run: '& $env:CI_PYTHON -m pip wheel --no-deps --no-build-isolation --no-index -w dist .'
+      - name: Install wheel (not editable)
+        run: '& $env:CI_PYTHON -m pip install --no-deps --no-index --force-reinstall dist/kapfinance-1.1.10-py3-none-any.whl'
+      - name: Test installed wheel outside checkout
+        run: '& $env:CI_PYTHON scripts/verify_installed.py'

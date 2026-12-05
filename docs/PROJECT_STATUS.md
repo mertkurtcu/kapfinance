@@ -1,18 +1,19 @@
 # Kapfinance — Project status
 
-**As of 29 November 2026** | Source baseline 1.1.10 | Phase 0 audit completed on uploaded snapshot; Phase 1 review completed; Phase 2A proposal awaiting approval.
+**As of 5 December 2026** | Source baseline 1.1.10 | Phase 2A.2 and 2A.3 accepted. Phase 2A.4 review verdict: READY FOR MAINTAINER MERGE APPROVAL at `6a26cb3`. Final documentation commit, its CI, explicit merge authorization and verified merge pending. Phase 2B remains blocked.
 
 | Area | Status | Evidence / next action |
 |---|---|---|
 | Repository snapshot | Inspected | ZIP comment `d76ad7aaec8bf96c1fc39c374126c9741a26077f`; original lookup 404; now resolved, see current review below. |
-| Existing tests | Failing | Default collection error; temporary import-path workaround yields 2 passes / 2 failures. |
-| Package build | Demonstrated locally | Wheel produced; installation and import smoke now verified in existing environment; compatibility matrix pending. |
+| Existing tests | Verified | Phase 2A.4 Linux Python 3.13.5: 47 original and 154 full source + 154 installed tests; maintainer-reported Windows Python 3.14.0: 47 original, 154 source + 154 installed. All 24 Phase 2A.3 jobs passed both suites. |
+| Package build | Demonstrated locally | Wheel 1.1.10 built and tested outside checkout; Windows clean pinned environment, dependency check and installed wheel successful (maintainer-reported). |
 | Archive inventory | Completed for supplied headers | 7,604 files, 761 groups, 11 periods, 520 duplicate group-period pairs. |
 | Report structure research | Representative sample completed | 32 files; general, bank, insurer roles, dimensions, mixed-language caption, scale and version differences. Full-corpus cell audit pending. |
-| Architecture and API | Proposed | See architecture, data dictionary and API design. Not approved or implemented. |
-| Parser / taxonomy development | Not started | Approval gate; source taxonomy IDs and TR-language fixtures not verified. |
+| Architecture and API | Reviewed | R1–R3 and JSON v2 accepted; Phase 2A.4 found no additional blocking defect within scope. Public API unchanged. |
+| Parser / taxonomy development | Not started | Phase 2B remains gated; source taxonomy IDs and TR-language fixtures not verified. |
 | KAP data access/redistribution | Unverified | Review terms and authorized source access before acquisition and redistribution. |
-| Release | Not ready | Correctness, compatibility, CI and rights gates outstanding. |
+| CI | Phase 2A.2 and 2A.3 accepted | Each revision: 24/24. Phase 2A.3 runs 47544891864 and 47544898220 at `6a26cb3`; final documentation revision requires its own CI. |
+| Release | Not authorized | Phase 2A merge approval pending; broader financial correctness, KAP rights and later release gates outstanding. No PyPI publication, release, tag or version change. |
 
 ## Documents
 
@@ -22,21 +23,140 @@
 - `ARCHITECTURE.md`, `DATA_DICTIONARY.md`, `API_DESIGN.md`: proposed design contract.
 - `TAXONOMY_DESIGN.md`: contextual mapping policy and planned regression cases.
 
-## Decisions needing approval
+## Historical design proposal (before Phase 2A approval)
 
 Adopt staged local-file architecture with immutable raw documents, long-form observations and explicit legacy adapters; use Decimal for monetary parsing, unknown metadata rather than assumptions, and provenance-preserving report selection. Initially use standard library plus existing pandas/lxml dependencies; defer databases and optional exports. Do not publish raw report fixtures until permissions are verified.
 
-## Work performed and limitations
+## Historical audit work and limitations
 
 Only temporary extraction, read-only inspection, baseline test/build commands and documentation creation. No repository implementation, tests, taxonomy mappings, GitHub commits, dependency changes or release. Sample evidence is not a statistically representative completeness estimate. Source financial notes and official taxonomy schemas were unavailable in this audit; no final determination of IAS 29 policy, currency denomination of every typed measure or public reuse rights. Archive dates reflect supplied data, not independently validated KAP retrieval.
 
 Next: approve Phase 2A test foundation and immutable metadata plan before implementation. Suggested commit for this documentation set: `docs: audit archive and propose lossless financial data architecture`.
 
 
-## Current architecture review — 29 November 2026
+## Historical architecture review — 29 November 2026
 
 Primary source: https://github.com/mertkurtcu/kapfinance, main at `9d8a0e0a32a0e57cbd9d6cb2439a23fb338c493d`. All eight docs retrieved and reviewed; all ten non-docs Git blobs and eight local document blobs match. MIT and version 1.1.10 verified. Repository public, main unprotected. Connector metadata indicated push permission but actual branch creation and contents write returned 403; no remote changes made.
 
 Reproduced on Linux Python 3.13.5: default pytest exit 2 (import error); temporary PYTHONPATH exit 1 (2 passed, 2 failed). Wheel built, installed to isolated target and imported outside checkout; synthetic corrected heading probes returned 1234 and 5000000. Lowercase ticker defect reproduced. No clean-venv, cross-platform or full-corpus validation. See `IMPLEMENTATION_PLAN.md` and `requirements-baseline.txt`.
 
 Phase 2A proposed, pending approval: tests and immutable internal metadata/source identities only, no parser or public API changes. Later phases address actual metadata extraction and financial observations. Open issues: official KAP IDs/taxonomy, verified timezone, IAS 29 notes and price-level basis, Turkish fixtures, redistribution rights, compatibility policy and supported Python matrix. No new runtime dependencies or source changes. Documentation-only replacement files prepared locally due to write restriction.
+
+## Phase 2A implementation candidate — 29 November 2026
+
+The maintainer approved Phase 2A. Read access was verified for the latest `main` reference reported by the connector (`9f446965eef995d84e41e470937a39c30057ded4`). Actual creation of `feature/phase-2a-foundation` failed with HTTP 403 (resource not accessible by integration). Direct clone also failed because the execution environment could not resolve github.com. The relevant original source, test, package, license and status/roadmap files were reconstructed from connector content and checked against their Git blob hashes. No remote commit or branch was created. The patch and replacement files are a local candidate, not merged work.
+
+| Check | Actual result |
+|---|---|
+| Original default pytest | Exit 2: import error |
+| Original with temporary PYTHONPATH | Exit 1: 2 passed, 2 failed |
+| Patched source tests | Exit 0: 47 passed, no skips or xfails |
+| Offline wheel build | Exit 0: `kapfinance-1.1.10-py3-none-any.whl` |
+| Wheel installation | Exit 0: no dependency downloads |
+| Full suite outside checkout against installed wheel | Exit 0: 47 passed, no skips or xfails |
+| Clean dependency installation | Not verified; package index unavailable |
+| CI matrix | Configured for Linux/Windows, Python 3.9–3.14; not executed remotely |
+| Maintainer review | Pending |
+
+Environment: Linux, Python 3.13.5, pandas 2.2.3, numpy 2.3.5, lxml 6.1.1, pytest 9.0.2, setuptools 82.0.1. Wheel installed into a separate venv with existing dependency site-packages explicitly exposed; this is not a clean dependency reproduction. Development pins are proposed for the other supported versions. No raw KAP reports were used or added.
+
+Implemented: corrected imports and headings without changing original assertions; legacy signatures, loaders, getters, cache, period filtering and synthetic HTML regression tests; frozen source document/location/reference and metadata/evidence records; exact byte SHA-256; explicit report ordinal; deterministic versioned JSON and evidence digest; offline socket guard; CI and installed-wheel verification script. Parser, initializer, public exports, MIT license, runtime requirements and version unchanged.
+
+Known legacy defects retained intentionally: lowercase ticker getters return None despite uppercase cache population; in a synthetic numeric-only value column pandas converts 1234 to 1234.0, then legacy dot stripping produces a tenfold error (12,340,000 rather than 1,234,000 at scale 1,000). This is characterized, not endorsed as financially correct. Existing unsafe first-value pivots also remain unresolved. Do not treat test success as real-report financial validation.
+
+Model decisions: evidence revision is SHA-256 of canonical ordered evidence JSON and is serialized and revalidated; scope defaults to explicit unknown; other absent metadata remains null. Retrieval times are normalized to UTC, separate from publication. Timezone provenance is mandatory for publication UTC, but the constructor does not independently authenticate timezone labels, UTC conversions or official IDs. The caller must establish the report ordinal and evidence; actual report enumeration, persistent capture-event IDs (including otherwise identical captures), and evidence authority checks are deferred to Phase 2B. Snapshot keys assume the same extractor/config/evidence revision produces a deterministic interpretation; conflicting snapshots must be detected by the later catalog.
+
+**Gate: Phase 2A is not complete.** Apply the patch on the named feature branch, reproduce a clean pinned environment, obtain green results on every supported CI combination, and obtain maintainer review. No Phase 2B implementation, version bump or release until the gate is satisfied.
+
+
+## Phase 2A CI remediation and independent pre-merge review — 5 December 2026
+
+Reviewed exact feature HEAD `7235e4237726a5cb7906f5ac6b971895b83ae4a1`, [PR #1](https://github.com/mertkurtcu/kapfinance/pull/1), open and not merged, five commits ahead of main `9f446965eef995d84e41e470937a39c30057ded4`. Ten changed paths; protected parser, initializer, runtime requirements, pyproject, license and README unchanged. No raw reports. All ten delivered files match the current feature Git blob hashes; relevant original source and packaging files reconstructed and checked against the remote blob hashes. Direct git clone unavailable (DNS); connector reads succeeded. The workflow update on the feature branch returned HTTP 403; the remediation is local, not pushed.
+
+| Validation | Evidence and result |
+|---|---|
+| Original test assertions | All seven assert ASTs identical to the main version; four original tests retained. |
+| Maintainer Windows Python 3.14.0 | Reported 47 source and 47 installed tests passed, clean pinned venv, wheel build/install and pip check successful. This is maintainer evidence, not a second independent Windows execution. |
+| [Push CI](https://github.com/mertkurtcu/kapfinance/actions/runs/47539137930) | 10 successes, 2 failures, completed. |
+| [PR CI](https://github.com/mertkurtcu/kapfinance/actions/runs/47539351017) | 10 successes, 2 failures, completed. |
+| Independent Linux Python 3.13.5 review | 47 source and 47 installed tests passed; isolated pip check passed before and after installation; wheel built offline. Used copies of locally installed distributions, not a new pinned package-index installation (wheel distribution absent, setuptools supplied wheel build support). |
+| Workflow candidate | YAML structure and 12 distinct combinations checked; no PowerShell executable or remote runner available for execution here. |
+
+Both CI runs failed at setup-python for Ubuntu 26.04 x64/Python 3.9 (no matching build), and at pip check for Windows/Python 3.12 (installing packaging 25.0 into the runner interpreter conflicts with preinstalled pipx 1.19.2 requiring packaging >=26.3). All four failed-job logs retrieved. The [upstream manifest](https://github.com/actions/python-versions/blob/main/versions-manifest.json) lists Python 3.9.25 x64 builds for Ubuntu 24.04 and 22.04. Pin Linux to ubuntu-24.04, keep all six Python versions and Windows, and use an external RUNNER_TEMP virtual environment with its explicit interpreter for every dependency/test/build/install command. External location is necessary for the existing installed-wheel path check. Keep dependency pins, pip check, offline tests and wheel verification unchanged. Full corrected push and PR matrices still require execution.
+
+### Source review findings
+
+**Verdict: changes required; do not merge.** Ordinary frozen-field immutability, explicit ordinal, exact-byte digest, location keys, report identity across extractor versions, ordered evidence tuple, strict top-level versioned JSON, duplicate-key rejection, evidence digest validation, unknown defaults and original assertions satisfy their intended contracts. Existing lowercase and numeric-only legacy defects remain intentionally characterized. No new parser behavior.
+
+- **R1 — Blocking: snapshot collision / integrity.** Distinct interpretations (e.g. unknown vs consolidated scope or different verified IDs) can have identical `snapshot_key` when extractor/config/evidence are unchanged; deserialization accepts a changed interpretation with the same evidence digest. The latter is not itself an evidence-digest bug: the digest was designed to cover evidence only. Preserve the five-part key contract or explicitly revise it; before acceptance define an enforceable fail-closed collision policy (e.g. full canonical snapshot fingerprint plus comparison of payloads) and regression tests. Actual catalog persistence remains Phase 2B.
+- **R2 — Blocking: verified-value semantics.** Blank verified IDs, arbitrary verified IDs without evidence, and a non-URL string in `verified_url` are accepted. Raw literals may remain blank but resolved identifiers and verified locations need structural validation; specify explicit evidence linkage and authority rules, with no automatic verification. Distinguish observed candidates and unknowns. Do not silently infer official IDs.
+- **R3 — Blocking: publication time consistency.** A May 2024 local timestamp with a May 2025 UTC timestamp is accepted with a timezone provenance label. Reject structurally impossible offsets and require conversion consistency from explicit evidence or a verified timezone resolver; no implicit timezone, I/O or new runtime dependencies. Test contradictory conversions, missing provenance and ambiguous local times. Actual timezone verification belongs to the extractor/caller; labels alone do not prove authority.
+- **R4 — Deferred with explicit gate: capture identity.** Two otherwise identical captures, including unknown retrieval time, compare equal. Existing location key is correct; plan calls for independent capture events, previously deferred to catalog. Specify independent capture identifier/append-only semantics before catalog implementation; do not deduplicate capture events by location key.
+- **R5 — Nonblocking hardening: JSON validation and coverage.** Malformed nested payloads can raise inconsistent exception types; versioned envelope and evidence digest are otherwise sound. Add nested schema validation and canonical JSON roundtrip cases for time, conflicting evidence and unknowns; clarify evidence digest is not an authentication mechanism. Offline socket guard is regression-level protection, not an OS network sandbox.
+
+R1–R3 reproduced using synthetic probes; original 47 tests still pass, so they are coverage gaps. The review did not silently change model contracts or modify tests to accommodate them. Decide and implement the fixes with targeted regression tests as a separate Phase 2A change. R4 was an existing documented deferral and is not a requirement to implement a catalog now.
+
+**Acceptance gate:** apply the CI remediation to the existing feature branch; resolve R1–R3, re-run the full 12-job push and PR matrices on the final reviewed HEAD, retain all original assertions and protected files, obtain maintainer review and record final results. No merge, release, or Phase 2B yet.
+
+
+## Phase 2A.3 hardening update — 5 December 2026
+
+This section supersedes earlier pending-CI and R1–R3 status statements, which remain as historical records.
+
+**Approved baseline:** `4444c1a80d47e83664daabd6e592b9c5b026918d` on `feature/phase-2a-foundation`; open unmerged PR #1; seven commits. Both GitHub run records independently confirm that exact HEAD, completed/success; all 12 jobs in each run are successful, for 24/24 overall. [Push run 47541501634](https://github.com/mertkurtcu/kapfinance/actions/runs/47541501634), [PR run 47541508322](https://github.com/mertkurtcu/kapfinance/actions/runs/47541508322). Matrix: Ubuntu 24.04 and Windows, Python 3.9–3.14. The maintainer's clean Windows Python 3.14, pip check, wheel build/install and 47+47 tests refer to this baseline. Phase 2A.2 is formally accepted.
+
+**Candidate:** 19 relevant baseline blobs (including every changed existing file, protected package files, tests and CI) matched GitHub's tree at the approved HEAD. Direct Git clone unavailable; local reconstructed repository is not the complete remote Git commit object. Original 47 tests passed and the previous R1–R3 review probes reproduced the defects before changes. R1–R3 implemented as separate local commits with tests; full replay passed at each step (65, 127, 154 tests respectively). All 47 existing test cases still pass, with two metadata fixtures enriched for the stricter contracts. The original four tests and all seven original assertions in `test_basic.py` remain byte-identical, as do legacy characterization tests and CI.
+
+| Check | Executed result |
+|---|---|
+| Linux x86_64 Python 3.13.5, full source suite in separate venv | 154 passed, no skip/xfail |
+| Original three test modules only | 47 passed |
+| Offline wheel build/install | `kapfinance-1.1.10-py3-none-any.whl`, successful |
+| Dependency checks before/after wheel install | No broken requirements found |
+| Full installed suite outside checkout | 154 passed, no skip/xfail |
+| Wheel content audit | Parser, initializer, models and license byte-identical to source; version 1.1.10, Python >=3.9 and runtime dependency declarations unchanged |
+| Python 3.9 grammar | Passed for package, tests and verification script; not a runtime test |
+| New remote matrix and clean Windows installation | Not executed for candidate; required after push |
+
+Local venv populated from copies of existing installed Linux distributions (not a clean pinned index installation). The standalone pinned wheel distribution is unavailable locally; setuptools 82.0.1 built the wheel successfully offline. Only Python 3.13.5 is available for candidate runtime verification here. PowerShell unavailable. GitHub Git blob creation denied HTTP 403; no remote changes or merge. Full modified files, combined patch, ordered commit patches, Windows application/verification script and logs delivered locally.
+
+**Review outcome:** R1 preserves the five-part key and adds a versioned complete interpretation fingerprint; `assert_snapshot_compatible` rejects different-key misuse and raises `SnapshotCollisionError` for a same-key conflict (compares digest and canonical payload). R2 requires exact authoritative/verified evidence linkage for resolved official IDs and URLs, rejects blank/invalid resolved values, retains conflicting/raw evidence and unknowns; no KAP authentication. R3 requires an explicit immutable local-time resolution, verifies exact UTC against a unique candidate, rejects gaps/overlaps for normalization, and never implicitly loads timezone rules. A caller-loaded `ZoneInfo` helper evaluates both folds by round trip; direct named-zone resolutions are caller attestations, not independent verification. See `IMPLEMENTATION_PLAN.md` and `DATA_DICTIONARY.md` for exact contract. `ReportMetadata` and `SourceLocation` JSON envelopes are now v2; unsafe v1 payloads are rejected (no migration, unreleased internal models). Physical IDs and evidence revision algorithm unchanged. These decisions need maintainer review before acceptance. R4 remains deferred: catalog must use independent capture-event identity and must not deduplicate by location key. R5 malformed nested JSON exception consistency remains nonblocking technical debt. R6 Python socket blocking is not an operating-system network sandbox. F-001/F-002 parser defects remain characterized, unchanged. No acquisition, catalog, storage subsystem or real KAP report added.
+
+**Next gate:** apply and review the local candidate at the approved feature HEAD, execute clean Windows Python 3.14 source and wheel suites, push the feature branch and require 12/12 push plus 12/12 PR jobs on the new final commit; then record results and obtain explicit maintainer acceptance. No merge, release or Phase 2B authorization.
+
+## Phase 2A.4 final pre-merge review — 5 December 2026
+
+**Verdict: READY FOR MAINTAINER MERGE APPROVAL.** Applies to the reviewed source at `6a26cb3f6e0c4d3dd7404cd12133a3eeae903aad`, not to any subsequent commit. The project management review accepted Phase 2A.3 and the internal v2 serialization amendment. PR #1 is open, unmerged, mergeable, not draft, with main unchanged at `9f446965eef995d84e41e470937a39c30057ded4`; 11 commits ahead, zero behind; 16 changed files (+1495/-18). All changed files are expected code, tests, CI, development pins and documentation; no raw KAP reports or unexpected tracked artifacts. Final documentation is a proposed additional commit; maintainer approval and merge remain pending.
+
+| Reviewed revision | Push | Pull request | Result |
+|---|---|---|---|
+| `4444c1a80d47e83664daabd6e592b9c5b026918d` | [47541501634](https://github.com/mertkurtcu/kapfinance/actions/runs/47541501634) | [47541508322](https://github.com/mertkurtcu/kapfinance/actions/runs/47541508322) | 24/24, accepted 2A.2 |
+| `6a26cb3f6e0c4d3dd7404cd12133a3eeae903aad` | [47544891864](https://github.com/mertkurtcu/kapfinance/actions/runs/47544891864) | [47544898220](https://github.com/mertkurtcu/kapfinance/actions/runs/47544898220) | 24/24, accepted 2A.3 |
+
+All 24 latest job records and raw logs checked: every Python 3.9–3.14 Ubuntu 24.04/Windows combination ran environment setup, dependency installation, pip check, 154 source tests, wheel build/install, external installed import and 154 installed tests successfully. No failed/skipped jobs or skipped/xfail counts in the test outputs. CI checks dependencies before installation; post-install pip check additionally executed locally and reported by maintainer. No continue-on-error or matrix exclusion. These are runtime results at the named revision, not proof for later commits.
+
+**Maintainer-reported Windows Python 3.14.0:** clean isolated pinned environment, original 47 tests (3.68 s), 154 source (1.32 s), 154 installed (1.29 s), pre/post-install pip checks, wheel build/install, external import and whitespace check passed; clean branch. Wheel `kapfinance-1.1.10-py3-none-any.whl`, 12195 bytes, SHA-256 `136242b0ba85cb7b45fd28a4fbb955f7db2034c26116f517aa46197f00085b46` (reported, not independently hashed without the Windows artifact).
+
+**Independent final local execution:** 22 relevant source/test/CI/docs/packaging blobs matched GitHub at `6a26cb3`; executed in a reconstructed checkout using an external Linux Python 3.13.5 venv populated previously from copied existing distributions. 47 original tests (0.75 s), 154 source tests (1.07 s), 154 installed tests (1.09 s); dependency checks before/after wheel installation passed, offline build/install passed. Local wheel 12087 bytes, SHA-256 `82cb97f484628fd6840872b5182085cf6685d350e40e440009601d9a365d147b`. Wheel contents include byte-identical models, legacy parser, initializer and MIT license; distribution version 1.1.10, Python >=3.9, dependencies pandas>=1.5, numpy>=1.23, lxml>=4.9 unchanged. Archive bytes need not match the Windows wheel (build timestamps/tooling); byte-for-byte reproducibility not established. Standalone pinned wheel distribution absent in local venv; setuptools builds offline. Not a new clean network installation; only local 3.13.5 runtime available. Python 3.9 grammar validation passed for 11 files, syntax only. Additional read-only probes passed: exact bytes and report IDs, snapshot collision and tamper detection, evidence/URL linkage and retrieval normalization, Lord Howe half-hour gap/overlap, Apia skipped day, Kathmandu quarter-hour offset, date-range overflow. No source correction identified or made.
+
+Original main test fixture blob matched; AST review: all 4 original test functions and 7/7 assertions retained; baseline legacy 19/19 assertions identical, metadata 35/36 identical and one strengthened to compare full expanded evidence. All 47 baseline and 107 additional cases remain present (18 R1, 62 R2, 27 R3). Protected `kapfinance/__init__.py`, `financial_data_manager.py`, `pyproject.toml`, `requirements.txt`, `LICENSE`, `README.md` match original main Git blobs. CI/pins and all tests unchanged relative to `6a26cb3` during this review. No original KAP reports. No new code changes.
+
+### Implementation history (verified linear ancestry)
+
+- `c66793f` test: repair baseline imports and statement fixtures
+- `a07c35f` test: characterize legacy API and pin development tooling
+- `ea9e5c0` feat: add immutable source and report metadata models
+- `8c68fc3` ci: verify offline tests and installed package smoke checks
+- `7235e42` docs: record phase 2A validation and next gate
+- `a4bf326` ci: pin compatible Ubuntu runner and isolate development environment
+- `4444c1a` docs: record phase 2A CI remediation and pre-merge review
+- `b560018` fix: enforce metadata snapshot collision safeguards
+- `3f0a913` fix: validate verified metadata and evidence linkage
+- `ef0d858` fix: reject inconsistent publication timestamps
+- `6a26cb3` docs: document hardened metadata contracts and verification results
+
+### Acceptance and limitations
+
+Implementation complete on feature branch; verification complete for reviewed HEAD; Phase 2A.3 acceptance granted by project management; Phase 2A.4 maintainer merge authorization pending; merge not executed. R1–R3 contracts and v2 envelope amendment reviewed and accepted within the agreed scope. R4 capture-event identity remains a Phase 2B design gate; R5 inconsistent exception types for malformed nested JSON remain nonblocking; R6 socket monkeypatch is not an OS sandbox. F-001 lowercase ticker defect and F-002 numeric distortion remain unchanged. Model validation does not authenticate KAP, caller-supplied named zone rules are attestations, fingerprints are not proof of authenticity; atomic collision retention, catalog, enumeration, extraction, observation parsing, IAS 29 and full reconciliation not implemented. No deployed v1 metadata migration. Broader package release readiness remains unproven (including legacy financial accuracy, source rights and old repository URLs in protected packaging metadata).
+
+GitHub write capability check returned HTTP 403. Proposed documentation-only patch based on the exact reviewed blob subset; actual Git commit and clean Windows/remote re-verification are maintainer actions. Suggested `docs: record final phase 2A acceptance and handoff`. Verify exact HEAD, review documentation diff, run source and installed tests, push feature branch, require both matrices green on new HEAD; obtain separate merge authorization. Use a merge commit to preserve all incremental history, verify resulting main contains reviewed feature commit and identical tree if main remained unchanged, confirm main CI and PR merged, then consider branch cleanup only with maintainer approval. No Phase 2B work until verified merge and separately approved plan. See ROADMAP.md for handoff. No release/tag/version change or PyPI publication.

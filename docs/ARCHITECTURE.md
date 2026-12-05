@@ -1,6 +1,6 @@
 # Kapfinance — Proposed software architecture
 
-29 November 2026 | Design proposal, not approved or implemented. Basis: `PROJECT_AUDIT.md` and `FINANCIAL_REPORT_SPECIFICATION.md`.
+29 November 2026 | Broader design proposal; Phase 2A.3 internal source/metadata candidate described in the addendum below (final review pending). Basis: `PROJECT_AUDIT.md` and `FINANCIAL_REPORT_SPECIFICATION.md`.
 
 ## 1. Design principles and boundaries
 
@@ -103,3 +103,21 @@ Validation: report/body versus filename metadata; header grid shape; cells accou
 ## 9. Approval conditions and implementation boundary
 
 Approve schema, legacy behavior, cache defaults, publication timezone policy and taxonomy authority plan. Source GitHub parity, true Turkish fixtures, typed-unit evidence and KAP terms remain unresolved. Implement incrementally after approval, with real regression tests and commit-specific reports. This document makes no claim of implemented functionality.
+
+
+## 10. Phase 2A.3 hardening decisions (5 December 2026; candidate)
+
+The approved implementation is limited to internal models and regression tests. Phase 2A.2 CI was 24/24 at `4444c1a80d47e83664daabd6e592b9c5b026918d`; hardened candidate locally passes 154 source and installed-wheel tests on Linux Python 3.13.5. This does not close Phase 2A until new remote CI and maintainer review. See `IMPLEMENTATION_PLAN.md` for exact invariants and `PROJECT_STATUS.md` for evidence.
+
+- ADR-08 (R1): preserve physical identity and five-part snapshot key, add independent complete interpretation fingerprint. Evidence revision is still the digest of ordered evidence only. The pure `assert_snapshot_compatible` guard is mandatory for future catalog key reuse: compare canonical payload and fingerprint, raise on collision, never overwrite. Distinct logical extraction keys coexist. Future catalog owns atomicity/conflict retention, not this model layer. Fingerprints are not source authentication.
+- ADR-09 (R2): verified official IDs and source URL require explicit matching authoritative/verified evidence in their owning immutable record, never inferred from filenames or URL syntax. Contradictory authoritative claims cannot select a non-null resolved value. Other conflicting evidence remains intact. HTTP(S) structural validation is offline, no dereferencing. Raw and candidate values remain independent; actual authority is caller/extractor responsibility.
+- ADR-10 (R3): timezone normalization is an explicit caller decision. Frozen `PublicationTimeResolution` captures local time, zone label, candidate offset seconds and rules provenance. Caller-loaded keyed ZoneInfo helper validates both folds by UTC round trip; fixed offset helper does not require a database. Model constructor/JSON loading performs no implicit rule loading. Only a unique candidate with explicit provenance permits normalized UTC; ambiguous/nonexistent times remain unnormalized. Caller attestations for named zones must be based on trustworthy rules; structural validation cannot authenticate those rules. No Türkiye default, no substitution of retrieval/fiscal dates for publication. Future as-of policy must handle assumed/unresolved provenance explicitly.
+- ADR-11: versioned internal JSON envelopes for hardened ReportMetadata and SourceLocation advance to v2; old v1 payloads fail closed rather than infer missing verification. No deployed catalog or migration, no change to public package version. Preserve stable physical digest, evidence digest and existing top-level public API.
+
+R4: independent capture-event identity/append-only retention is a Phase 2B prerequisite; location keys are not capture event identifiers, even when times are unknown or identical. R5: malformed nested JSON exception consistency is nonblocking debt. R6: Python-level socket monkeypatching is regression protection, not a complete OS network sandbox. No storage/database, real extraction, source catalog or parser changes are authorized by this addendum. Legacy F-001 and F-002 remain unchanged. Phase 2B locked.
+
+## Phase 2A.4 review and handoff — 5 December 2026
+
+ADR-08 through ADR-11 are accepted Phase 2A internal architecture (project management accepted the R1–R3 and JSON v2 amendments). Final review of `6a26cb3` found no additional acceptance-blocking source issue within the agreed scope; all 24 matrix jobs passed 154 source and 154 installed cases each. No source change in this review. Earlier candidate language is historical; later catalog/observation/query architecture remains proposed, not implemented. See PROJECT_STATUS.md for evidence and ROADMAP.md for the 04B handoff.
+
+At the catalog boundary, exact-byte document identity, explicit physical report ordinal, five-part logical snapshot key, ordered evidence digest and complete interpretation fingerprint remain separate. Same-key reuse must fail closed using assert_snapshot_compatible and compare payload as well as digest; persistence, atomicity and retention of conflicting records remain Phase 2B work. Capture-event identity must be independent of the location key. Evidence authority, correction relationships and named-zone rule authenticity are caller/extractor responsibilities. Unresolved/ambiguous/gap times cannot be normalized. No new dependencies, storage, acquisition or parser changes. Merge approval and verified merge remain pending; Phase 2B not authorized.
