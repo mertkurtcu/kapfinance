@@ -2,11 +2,12 @@
 from dataclasses import FrozenInstanceError, replace
 from datetime import date, datetime, timedelta, timezone
 import json
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from kapfinance.models import (
-    Evidence, EvidenceKind, ReportMetadata, ResolutionStatus, Scope,
+    Evidence, EvidenceKind, PublicationTimeResolution, ReportMetadata, ResolutionStatus, Scope,
     SourceDocument, SourceLocation, SourceReportRef, TimezoneProvenance,
 )
 
@@ -143,7 +144,9 @@ def test_publication_and_retrieval_are_separate():
     local = datetime(2024, 5, 1, 12)
     raw = metadata(publication_raw="01.05.2024 12:00", publication_local=local)
     assert raw.publication_utc is None and raw.publication_timezone is None
+    resolution = PublicationTimeResolution.from_zoneinfo(local, ZoneInfo("Europe/Istanbul"), rules_source="test zone rules")
     assumed = replace(raw, publication_timezone="Europe/Istanbul",
+                      publication_time_resolution=resolution,
                       publication_timezone_provenance=TimezoneProvenance.ASSUMED,
                       publication_utc=datetime(2024, 5, 1, 9, tzinfo=timezone.utc))
     verified = replace(assumed, publication_timezone_provenance=TimezoneProvenance.VERIFIED)

@@ -3,7 +3,7 @@
 No acquisition, metadata inference, or financial statement parsing occurs here.
 """
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from hashlib import sha256
 import ipaddress
@@ -11,6 +11,7 @@ import json
 import re
 from typing import Optional, Tuple
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 
 def _digest(value: str) -> None:
@@ -289,6 +290,102 @@ def _validate_url(value: str) -> None:
         raise ValueError(f"Invalid verified URL: {exc}") from exc
 
 
+def _naive_local(value: datetime) -> None:
+    if type(value) is not datetime or value.tzinfo is not None or value.fold:
+        raise ValueError("Local publication must be a naive datetime with fold=0")
+
+
+def _fixed_offset(name: str) -> Optional[int]:
+    """Validate a zone label; fixed offsets have the canonical UTC+HH:MM form."""
+    _string(name)
+    if name == "UTC":
+        return 0
+    match = re.fullmatch(r"UTC([+-])([0-9]{2}):([0-9]{2})", name)
+    if match:
+        hours, minutes = int(match[2]), int(match[3])
+        if hours >= 24 or minutes >= 60:
+            raise ValueError("Invalid fixed timezone offset")
+        seconds = 3600 * hours + 60 * minutes
+        if not seconds:
+            raise ValueError("Use UTC for a zero fixed offset")
+        return seconds if match[1] == "+" else -seconds
+    if not all(re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_.+-]*", part)
+               for part in name.split("/")) or name.startswith(("UTC+", "UTC-")):
+        raise ValueError("Invalid timezone label")
+    return None
+
+
+@dataclass(frozen=True)
+class PublicationTimeResolution(_Record):
+    """Explicit caller-supplied local-time resolution; no implicit tzdb loading.
+
+    Zero candidates means a nonexistent wall time; two means ambiguous.
+    A named-zone claim is only as authoritative as the supplied rules source.
+    """
+
+    local: datetime
+    timezone_name: str
+    possible_offsets_seconds: Tuple[int, ...]
+    rules_source: str
+
+    def __post_init__(self):
+        _naive_local(self.local)
+        fixed = _fixed_offset(self.timezone_name)
+        _string(self.rules_source)
+        offsets = self.possible_offsets_seconds
+        if (type(offsets) is not tuple or len(offsets) > 2
+                or any(type(offset) is not int or not -86400 < offset < 86400
+                       for offset in offsets)
+                or offsets != tuple(sorted(set(offsets)))):
+            raise ValueError("Expected zero, one or two unique sorted offset seconds within 24 hours")
+        if fixed is not None and offsets != (fixed,):
+            raise ValueError("Offsets contradict fixed timezone label")
+        for offset in offsets:
+            try:
+                self.local - timedelta(seconds=offset)
+            except OverflowError as exc:
+                raise ValueError("Publication UTC outside representable range") from exc
+
+    @classmethod
+    def from_fixed_offset(cls, local: datetime, timezone_name: str):
+        offset = _fixed_offset(timezone_name)
+        if offset is None:
+            raise ValueError("Named zones require explicitly supplied rules")
+        return cls(local, timezone_name, (offset,), "explicit fixed offset")
+
+    @classmethod
+    def from_zoneinfo(cls, local: datetime, zone: ZoneInfo, *, rules_source: str):
+        """Use an explicitly loaded ZoneInfo; enumerate valid folds by round trip."""
+        _naive_local(local)
+        if type(zone) is not ZoneInfo or zone.key is None:
+            raise ValueError("Expected a caller-loaded, keyed ZoneInfo")
+        offsets = set()
+        for fold in (0, 1):
+            aware = local.replace(tzinfo=zone, fold=fold)
+            try:
+                utc = aware.astimezone(timezone.utc)
+                back = utc.astimezone(zone)
+            except OverflowError as exc:
+                raise ValueError("Publication UTC outside representable range") from exc
+            if back.replace(tzinfo=None) == local:
+                offsets.add(int(aware.utcoffset().total_seconds()))
+        return cls(local, zone.key, tuple(sorted(offsets)), rules_source)
+
+    @property
+    def unique_utc(self) -> Optional[datetime]:
+        if len(self.possible_offsets_seconds) != 1:
+            return None
+        return (self.local - timedelta(seconds=self.possible_offsets_seconds[0])).replace(tzinfo=timezone.utc)
+
+    @classmethod
+    def _from_data(cls, data):
+        data["local"] = datetime.fromisoformat(data["local"])
+        if type(data["possible_offsets_seconds"]) is not list:
+            raise ValueError("Expected JSON array for offset candidates")
+        data["possible_offsets_seconds"] = tuple(data["possible_offsets_seconds"])
+        return cls(**data)
+
+
 @dataclass(frozen=True)
 class ReportMetadata(_Record):
     """Versioned interpretation, separate from physical report identity.
@@ -322,6 +419,7 @@ class ReportMetadata(_Record):
     verified_correction_of: Optional[SourceReportRef] = None
     evidence: Tuple[Evidence, ...] = ()
     issues: Tuple[str, ...] = ()
+    publication_time_resolution: Optional[PublicationTimeResolution] = None
     evidence_revision: str = field(init=False)
     interpretation_fingerprint: str = field(init=False)
 
@@ -352,21 +450,29 @@ class ReportMetadata(_Record):
         if type(self.scope) is not Scope:
             raise ValueError("Invalid consolidation scope")
         if self.publication_local is not None:
-            if type(self.publication_local) is not datetime or self.publication_local.tzinfo is not None:
-                raise ValueError("Local publication must be a naive datetime")
-            if self.publication_local.fold:
-                raise ValueError("Local publication fold must be represented by explicit UTC evidence")
+            _naive_local(self.publication_local)
         if self.publication_timezone is not None:
-            _string(self.publication_timezone)
+            _fixed_offset(self.publication_timezone)
             if type(self.publication_timezone_provenance) is not TimezoneProvenance:
                 raise ValueError("Timezone requires explicit provenance")
         elif self.publication_timezone_provenance is not None:
             raise ValueError("Timezone provenance requires a timezone")
+        resolution = self.publication_time_resolution
+        if resolution is not None:
+            if type(resolution) is not PublicationTimeResolution:
+                raise ValueError("Expected an immutable publication time resolution")
+            if (resolution.local != self.publication_local
+                    or resolution.timezone_name != self.publication_timezone):
+                raise ValueError("Publication resolution contradicts local time or timezone")
         if self.publication_utc is not None:
-            if self.publication_local is None or self.publication_timezone is None:
-                raise ValueError("UTC requires local time and timezone evidence")
-            if type(self.publication_utc) is not datetime or self.publication_utc.utcoffset() != timezone.utc.utcoffset(None):
+            if resolution is None:
+                raise ValueError("UTC requires explicit local-time resolution and timezone provenance")
+            if type(self.publication_utc) is not datetime or self.publication_utc.utcoffset() != timedelta(0):
                 raise ValueError("Publication UTC must have a zero offset")
+            if resolution.unique_utc is None:
+                raise ValueError("Ambiguous or nonexistent local time cannot have normalized UTC")
+            if self.publication_utc != resolution.unique_utc:
+                raise ValueError("Publication UTC contradicts the resolved local time")
             object.__setattr__(self, "publication_utc", _aware_utc(self.publication_utc))
         if self.verified_correction_of is not None:
             if type(self.verified_correction_of) is not SourceReportRef or self.verified_correction_of == self.report_ref:
@@ -415,6 +521,8 @@ class ReportMetadata(_Record):
         for name in ("publication_local", "publication_utc"):
             if data[name] is not None:
                 data[name] = datetime.fromisoformat(data[name])
+        if data["publication_time_resolution"] is not None:
+            data["publication_time_resolution"] = PublicationTimeResolution._from_data(data["publication_time_resolution"])
         data["scope"] = Scope(data["scope"])
         if data["publication_timezone_provenance"] is not None:
             data["publication_timezone_provenance"] = TimezoneProvenance(data["publication_timezone_provenance"])
