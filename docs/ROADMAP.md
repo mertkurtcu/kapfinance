@@ -47,7 +47,7 @@ GitHub revision `9d8a0e0a32a0e57cbd9d6cb2439a23fb338c493d` reviewed; all eight d
 
 | Gate | Work | Exit |
 |---|---|---|
-| 2A | Test foundation and immutable source metadata models | Local candidate: 47 source and 47 installed tests passed; original cases retained; parser, API, MIT and runtime dependencies unchanged. Clean pinned environment, full Python/OS CI matrix and maintainer review pending. |
+| 2A | Test foundation and immutable source metadata models | PR #1 open; 47 source and installed tests passed locally on Linux and reported on clean Windows. Both CI runs 10/12; remediation prepared; source review R1–R3 and final CI/maintainer review pending. |
 | 2B | Source catalog and metadata extraction | Real report metadata corroborated with filename; unknown/conflict evidence retained; all locators preserved. |
 | 2C | General statement parser | Current/comparative contexts, units and source cells accounted for. |
 | 2D | Banking | TC/FC/Total and separate scope retained. |
@@ -67,3 +67,12 @@ Status: **implemented locally; acceptance pending**. Latest connector-reported m
 - Known lowercase lookup and numeric-only-column inflation defects remain characterized. Financial correctness must be addressed in later approved parser work.
 
 Remaining Phase 2A gate: apply to `feature/phase-2a-foundation`, reproduce clean development pins, pass the full CI matrix (including installed-wheel tests), review model contracts and implementation, and record verified results. See `PROJECT_STATUS.md` for limitations. Phase 2B remains blocked pending completion and review of Phase 2A; no automatic advancement.
+
+
+## Phase 2A pre-merge gate update — 5 December 2026
+
+Feature HEAD `7235e4237726a5cb7906f5ac6b971895b83ae4a1` reviewed in open PR #1. Maintainer reports clean Windows Python 3.14.0 pinned dependencies, pip check, wheel build/install, and 47 source plus 47 installed tests passed. Independently repeated Linux Python 3.13.5 source and installed suites (47 each), offline wheel build and isolated pip check using copied existing distributions. Both push and pull request workflows completed at 10/12 successful jobs: Ubuntu 26.04/Python 3.9 unavailable and Windows/Python 3.12 runner pipx packaging conflict. Remediation pins Linux to Ubuntu 24.04 and runs all commands using a dedicated external venv. All 12 combinations, pins and checks retained. GitHub write denied (403); incremental patch not yet pushed or run on CI.
+
+Source review: original assertions unchanged; byte identity, frozen records and evidence serialization pass baseline checks. Review findings R1 (snapshot collision policy), R2 (verified value/evidence semantics) and R3 (publication UTC consistency) require resolution before acceptance. R4 capture event identity remains explicitly deferred to the catalog design; R5 JSON validation hardening is recommended. See `PROJECT_STATUS.md` for reproducible findings and scope.
+
+Next gate: apply CI patch; agree and implement model fixes and regression tests; pass every push and PR matrix job for the final commit; complete maintainer review and update verified status. Phase 2B stays locked. No release or merge authorized by this review.

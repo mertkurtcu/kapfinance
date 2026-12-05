@@ -1,18 +1,19 @@
 # Kapfinance — Project status
 
-**As of 29 November 2026** | Source baseline 1.1.10 | Phase 0 audit completed on uploaded snapshot; Phase 1 review completed; Phase 2A approved and implemented in a local delivery candidate; acceptance and maintainer review pending.
+**As of 5 December 2026** | Source baseline 1.1.10 | Phase 2A pushed to PR #1; CI remediation candidate prepared; source review requires changes; acceptance pending. Phase 2B remains blocked.
 
 | Area | Status | Evidence / next action |
 |---|---|---|
 | Repository snapshot | Inspected | ZIP comment `d76ad7aaec8bf96c1fc39c374126c9741a26077f`; original lookup 404; now resolved, see current review below. |
-| Existing tests | Locally passing | 47/47 source tests, including all four original cases; 47/47 installed-wheel tests on Linux Python 3.13.5. |
-| Package build | Demonstrated locally | Wheel 1.1.10 built offline and installed into a separate venv with existing dependencies exposed by a .pth file; cross-version and clean dependency resolution pending. |
+| Existing tests | Locally passing | 47/47 source and installed-wheel tests on Linux Python 3.13.5; maintainer reports 47/47 on Windows Python 3.14.0 for both suites. |
+| Package build | Demonstrated locally | Wheel 1.1.10 built and tested outside checkout; Windows clean pinned environment, dependency check and installed wheel successful (maintainer-reported). |
 | Archive inventory | Completed for supplied headers | 7,604 files, 761 groups, 11 periods, 520 duplicate group-period pairs. |
 | Report structure research | Representative sample completed | 32 files; general, bank, insurer roles, dimensions, mixed-language caption, scale and version differences. Full-corpus cell audit pending. |
-| Architecture and API | Partially implemented | Phase 2A internal models approved and implemented locally; public API unchanged; later architecture and query API remain proposed. |
+| Architecture and API | Review changes required | Phase 2A internal models pushed; public API unchanged. Evidence/identity validation issues below must be resolved or explicitly dispositioned before acceptance. |
 | Parser / taxonomy development | Not started | Phase 2B remains gated; source taxonomy IDs and TR-language fixtures not verified. |
 | KAP data access/redistribution | Unverified | Review terms and authorized source access before acquisition and redistribution. |
-| Release | Not ready | Correctness, compatibility, CI and rights gates outstanding. |
+| CI | Failed; remediation prepared | Push run 47539137930 and PR run 47539351017 each 10/12; corrected workflow not yet run remotely. |
+| Release | Not ready | Phase 2A acceptance, correctness, compatibility, CI and rights gates outstanding. |
 
 ## Documents
 
@@ -66,3 +67,33 @@ Known legacy defects retained intentionally: lowercase ticker getters return Non
 Model decisions: evidence revision is SHA-256 of canonical ordered evidence JSON and is serialized and revalidated; scope defaults to explicit unknown; other absent metadata remains null. Retrieval times are normalized to UTC, separate from publication. Timezone provenance is mandatory for publication UTC, but the constructor does not independently authenticate timezone labels, UTC conversions or official IDs. The caller must establish the report ordinal and evidence; actual report enumeration, persistent capture-event IDs (including otherwise identical captures), and evidence authority checks are deferred to Phase 2B. Snapshot keys assume the same extractor/config/evidence revision produces a deterministic interpretation; conflicting snapshots must be detected by the later catalog.
 
 **Gate: Phase 2A is not complete.** Apply the patch on the named feature branch, reproduce a clean pinned environment, obtain green results on every supported CI combination, and obtain maintainer review. No Phase 2B implementation, version bump or release until the gate is satisfied.
+
+
+## Phase 2A CI remediation and independent pre-merge review — 5 December 2026
+
+Reviewed exact feature HEAD `7235e4237726a5cb7906f5ac6b971895b83ae4a1`, [PR #1](https://github.com/mertkurtcu/kapfinance/pull/1), open and not merged, five commits ahead of main `9f446965eef995d84e41e470937a39c30057ded4`. Ten changed paths; protected parser, initializer, runtime requirements, pyproject, license and README unchanged. No raw reports. All ten delivered files match the current feature Git blob hashes; relevant original source and packaging files reconstructed and checked against the remote blob hashes. Direct git clone unavailable (DNS); connector reads succeeded. The workflow update on the feature branch returned HTTP 403; the remediation is local, not pushed.
+
+| Validation | Evidence and result |
+|---|---|
+| Original test assertions | All seven assert ASTs identical to the main version; four original tests retained. |
+| Maintainer Windows Python 3.14.0 | Reported 47 source and 47 installed tests passed, clean pinned venv, wheel build/install and pip check successful. This is maintainer evidence, not a second independent Windows execution. |
+| [Push CI](https://github.com/mertkurtcu/kapfinance/actions/runs/47539137930) | 10 successes, 2 failures, completed. |
+| [PR CI](https://github.com/mertkurtcu/kapfinance/actions/runs/47539351017) | 10 successes, 2 failures, completed. |
+| Independent Linux Python 3.13.5 review | 47 source and 47 installed tests passed; isolated pip check passed before and after installation; wheel built offline. Used copies of locally installed distributions, not a new pinned package-index installation (wheel distribution absent, setuptools supplied wheel build support). |
+| Workflow candidate | YAML structure and 12 distinct combinations checked; no PowerShell executable or remote runner available for execution here. |
+
+Both CI runs failed at setup-python for Ubuntu 26.04 x64/Python 3.9 (no matching build), and at pip check for Windows/Python 3.12 (installing packaging 25.0 into the runner interpreter conflicts with preinstalled pipx 1.19.2 requiring packaging >=26.3). All four failed-job logs retrieved. The [upstream manifest](https://github.com/actions/python-versions/blob/main/versions-manifest.json) lists Python 3.9.25 x64 builds for Ubuntu 24.04 and 22.04. Pin Linux to ubuntu-24.04, keep all six Python versions and Windows, and use an external RUNNER_TEMP virtual environment with its explicit interpreter for every dependency/test/build/install command. External location is necessary for the existing installed-wheel path check. Keep dependency pins, pip check, offline tests and wheel verification unchanged. Full corrected push and PR matrices still require execution.
+
+### Source review findings
+
+**Verdict: changes required; do not merge.** Ordinary frozen-field immutability, explicit ordinal, exact-byte digest, location keys, report identity across extractor versions, ordered evidence tuple, strict top-level versioned JSON, duplicate-key rejection, evidence digest validation, unknown defaults and original assertions satisfy their intended contracts. Existing lowercase and numeric-only legacy defects remain intentionally characterized. No new parser behavior.
+
+- **R1 — Blocking: snapshot collision / integrity.** Distinct interpretations (e.g. unknown vs consolidated scope or different verified IDs) can have identical `snapshot_key` when extractor/config/evidence are unchanged; deserialization accepts a changed interpretation with the same evidence digest. The latter is not itself an evidence-digest bug: the digest was designed to cover evidence only. Preserve the five-part key contract or explicitly revise it; before acceptance define an enforceable fail-closed collision policy (e.g. full canonical snapshot fingerprint plus comparison of payloads) and regression tests. Actual catalog persistence remains Phase 2B.
+- **R2 — Blocking: verified-value semantics.** Blank verified IDs, arbitrary verified IDs without evidence, and a non-URL string in `verified_url` are accepted. Raw literals may remain blank but resolved identifiers and verified locations need structural validation; specify explicit evidence linkage and authority rules, with no automatic verification. Distinguish observed candidates and unknowns. Do not silently infer official IDs.
+- **R3 — Blocking: publication time consistency.** A May 2024 local timestamp with a May 2025 UTC timestamp is accepted with a timezone provenance label. Reject structurally impossible offsets and require conversion consistency from explicit evidence or a verified timezone resolver; no implicit timezone, I/O or new runtime dependencies. Test contradictory conversions, missing provenance and ambiguous local times. Actual timezone verification belongs to the extractor/caller; labels alone do not prove authority.
+- **R4 — Deferred with explicit gate: capture identity.** Two otherwise identical captures, including unknown retrieval time, compare equal. Existing location key is correct; plan calls for independent capture events, previously deferred to catalog. Specify independent capture identifier/append-only semantics before catalog implementation; do not deduplicate capture events by location key.
+- **R5 — Nonblocking hardening: JSON validation and coverage.** Malformed nested payloads can raise inconsistent exception types; versioned envelope and evidence digest are otherwise sound. Add nested schema validation and canonical JSON roundtrip cases for time, conflicting evidence and unknowns; clarify evidence digest is not an authentication mechanism. Offline socket guard is regression-level protection, not an OS network sandbox.
+
+R1–R3 reproduced using synthetic probes; original 47 tests still pass, so they are coverage gaps. The review did not silently change model contracts or modify tests to accommodate them. Decide and implement the fixes with targeted regression tests as a separate Phase 2A change. R4 was an existing documented deferral and is not a requirement to implement a catalog now.
+
+**Acceptance gate:** apply the CI remediation to the existing feature branch; resolve R1–R3, re-run the full 12-job push and PR matrices on the final reviewed HEAD, retain all original assertions and protected files, obtain maintainer review and record final results. No merge, release, or Phase 2B yet.
