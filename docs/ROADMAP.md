@@ -43,11 +43,11 @@ Version strategy (proposal): patch for backward-compatible corrections, minor fo
 
 ## Architecture review update — 29 November 2026
 
-GitHub revision `9d8a0e0a32a0e57cbd9d6cb2439a23fb338c493d` reviewed; all eight documents and ten non-docs blobs match prior audit artifacts. Phase 1 review complete, approval pending. The following sequence supersedes the earlier broad Phase 2 increment order.
+GitHub revision `9d8a0e0a32a0e57cbd9d6cb2439a23fb338c493d` reviewed; all eight documents and ten non-docs blobs match prior audit artifacts. Phase 1 review complete; Phase 2A subsequently approved (see implementation update below). The following sequence supersedes the earlier broad Phase 2 increment order.
 
 | Gate | Work | Exit |
 |---|---|---|
-| 2A | Test foundation and immutable source metadata models | Normal pytest green; original cases retained; source identity and immutable metadata tests green; wheel install/import; legacy API, parser, MIT and runtime dependencies unchanged. |
+| 2A | Test foundation and immutable source metadata models | Local candidate: 47 source and 47 installed tests passed; original cases retained; parser, API, MIT and runtime dependencies unchanged. Clean pinned environment, full Python/OS CI matrix and maintainer review pending. |
 | 2B | Source catalog and metadata extraction | Real report metadata corroborated with filename; unknown/conflict evidence retained; all locators preserved. |
 | 2C | General statement parser | Current/comparative contexts, units and source cells accounted for. |
 | 2D | Banking | TC/FC/Total and separate scope retained. |
@@ -55,4 +55,15 @@ GitHub revision `9d8a0e0a32a0e57cbd9d6cb2439a23fb338c493d` reviewed; all eight d
 | 2F | Equity and typed dimensions | Expanded headers and typed units preserved or explicitly quarantined. |
 | 2G | Full archive validation | Coverage and reconciliation report, no silent drops. |
 
-See `IMPLEMENTATION_PLAN.md` for proposed contracts, file changes, reproducible baseline, regression matrix and commits. `requirements-baseline.txt` records observed development environment versions (clean reproduction pending). No code or test changes until approval. GitHub documentation writes were denied HTTP 403; this is a proposed replacement file, not a committed update.
+See `IMPLEMENTATION_PLAN.md` for proposed contracts, file changes, reproducible baseline, regression matrix and commits. `requirements-baseline.txt` records observed development environment versions (clean reproduction pending). The prior documentation-only proposal was followed by explicit Phase 2A approval. See implementation update below.
+
+## Phase 2A implementation update — 29 November 2026
+
+Status: **implemented locally; acceptance pending**. Latest connector-reported main reference: `9f446965eef995d84e41e470937a39c30057ded4`. GitHub branch creation was denied (HTTP 403), so a patch and complete changed files were prepared against verified original Git blobs. No remote changes made.
+
+- Local Linux Python 3.13.5: 47 source tests passed, and 47 installed-wheel tests passed outside the repository. The wheel was built and installed offline using existing dependencies; a clean pin installation was not demonstrated.
+- CI definition covers Python 3.9, 3.10, 3.11, 3.12, 3.13 and 3.14 on Linux and Windows. These 12 remote jobs have not run. Do not equate the configured matrix with verified compatibility.
+- Existing API, legacy parser, runtime dependencies, MIT license and version 1.1.10 retained. No original KAP reports committed. No metadata extractor or archive catalog implementation added.
+- Known lowercase lookup and numeric-only-column inflation defects remain characterized. Financial correctness must be addressed in later approved parser work.
+
+Remaining Phase 2A gate: apply to `feature/phase-2a-foundation`, reproduce clean development pins, pass the full CI matrix (including installed-wheel tests), review model contracts and implementation, and record verified results. See `PROJECT_STATUS.md` for limitations. Phase 2B remains blocked pending completion and review of Phase 2A; no automatic advancement.
