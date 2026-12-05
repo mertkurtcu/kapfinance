@@ -2,7 +2,7 @@ import os
 import pandas as pd
 import pytest
 from unittest.mock import patch
-from financial_data_manager import FinancialDataManager
+from kapfinance import FinancialDataManager
 
 
 # -------------------------------------------------------------------
@@ -13,12 +13,12 @@ def fake_html_table(desc_text, value_text, scale_text="1 TL"):
     pd.read_html() çıktısına benzeyen sahte DataFrame listesi döndürür.
     """
     df_scale = pd.DataFrame({
-        "A": [scale_text],
+        "A": ["Sunum Para Birimi " + scale_text],
         "B": [""]
     })
 
     df_data = pd.DataFrame({
-        "col0": ["X", "X"],
+        "col0": ["Finansal Durum Tablosu (Bilanço)", "X"],
         "col1": ["AÇIKLAMA", desc_text],
         "col2": ["X", "X"],
         "col3": ["DEĞER", value_text],
@@ -85,7 +85,7 @@ def test_scale_detection(mock_read_html, tmp_path):
     mock_read_html.return_value = [
         pd.DataFrame({"A": ["Sunum Para Birimi 1.000 TL"], "B": [""]}),
         pd.DataFrame({
-            "x": ["X", "X"],
+            "x": ["Finansal Durum Tablosu (Bilanço)", "X"],
             "y": ["AÇIKLAMA", "Varlıklar"],
             "z": ["X", "X"],
             "t": ["DEĞER", "5.000"],
