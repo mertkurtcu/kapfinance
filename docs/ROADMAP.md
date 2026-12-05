@@ -47,7 +47,7 @@ GitHub revision `9d8a0e0a32a0e57cbd9d6cb2439a23fb338c493d` reviewed; all eight d
 
 | Gate | Work | Exit |
 |---|---|---|
-| 2A | Test foundation and immutable source metadata models | PR #1 open; 47 source and installed tests passed locally on Linux and reported on clean Windows. Both CI runs 10/12; remediation prepared; source review R1–R3 and final CI/maintainer review pending. |
+| 2A | Test foundation and immutable source metadata models | PR #1 open. Phase 2A.2 accepted (24/24 at `4444c1a`); Phase 2A.3 R1–R3 candidate passes 154 source and installed tests locally; maintainer review and new remote CI pending. |
 | 2B | Source catalog and metadata extraction | Real report metadata corroborated with filename; unknown/conflict evidence retained; all locators preserved. |
 | 2C | General statement parser | Current/comparative contexts, units and source cells accounted for. |
 | 2D | Banking | TC/FC/Total and separate scope retained. |
@@ -76,3 +76,18 @@ Feature HEAD `7235e4237726a5cb7906f5ac6b971895b83ae4a1` reviewed in open PR #1. 
 Source review: original assertions unchanged; byte identity, frozen records and evidence serialization pass baseline checks. Review findings R1 (snapshot collision policy), R2 (verified value/evidence semantics) and R3 (publication UTC consistency) require resolution before acceptance. R4 capture event identity remains explicitly deferred to the catalog design; R5 JSON validation hardening is recommended. See `PROJECT_STATUS.md` for reproducible findings and scope.
 
 Next gate: apply CI patch; agree and implement model fixes and regression tests; pass every push and PR matrix job for the final commit; complete maintainer review and update verified status. Phase 2B stays locked. No release or merge authorized by this review.
+
+
+## Phase 2A.3 gate update — 5 December 2026
+
+Supersedes the earlier pre-merge status above. Phase 2A.2 accepted: at `4444c1a80d47e83664daabd6e592b9c5b026918d`, [push CI 47541501634](https://github.com/mertkurtcu/kapfinance/actions/runs/47541501634) and [PR CI 47541508322](https://github.com/mertkurtcu/kapfinance/actions/runs/47541508322) each completed 12/12; all Python 3.9–3.14 Linux/Windows jobs passed (24/24). Clean Windows 47+47 tests, pip check and wheel build/install are maintainer-reported baseline evidence. The CI configuration remains unchanged.
+
+| Subgate | Work | Status |
+|---|---|---|
+| 2A.1 | Test foundation, immutable source metadata | Implemented on branch |
+| 2A.2 | CI remediation | Accepted, 24/24 baseline jobs |
+| 2A.3 | R1 snapshot fingerprints/collision guard; R2 verified evidence linkage and URL structure; R3 explicit timezone resolution and UTC consistency | Local candidate: 154/154 source and installed suites, all 47 existing cases retained; Linux Python 3.13.5 only for new runtime checks |
+| 2A final | Apply candidate, review changed contracts, clean Windows verification, 12/12 push + 12/12 PR CI on final HEAD, documented maintainer acceptance | Pending; do not merge |
+| 2B | Source catalog and metadata extraction | Blocked; R4 independent capture-event identity required before catalog persistence |
+
+No new runtime dependencies, parser changes, raw reports, storage/catalog or acquisition. R5 nested JSON exception consistency and R6 OS-level isolation are documented limitations; F-001/F-002 remain outside 2A.3. See `IMPLEMENTATION_PLAN.md` and `PROJECT_STATUS.md` for evidence, contract amendments and verification limitations. Local patch delivery required (GitHub HTTP 403); no remote changes made by this implementation session.

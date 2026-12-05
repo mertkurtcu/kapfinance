@@ -1,18 +1,18 @@
 # Kapfinance — Project status
 
-**As of 5 December 2026** | Source baseline 1.1.10 | Phase 2A pushed to PR #1; CI remediation candidate prepared; source review requires changes; acceptance pending. Phase 2B remains blocked.
+**As of 5 December 2026** | Source baseline 1.1.10 | Phase 2A.2 accepted (24/24 CI at `4444c1a`); Phase 2A.3 R1–R3 implementation candidate locally validated; final maintainer review and remote CI pending. Phase 2B remains blocked.
 
 | Area | Status | Evidence / next action |
 |---|---|---|
 | Repository snapshot | Inspected | ZIP comment `d76ad7aaec8bf96c1fc39c374126c9741a26077f`; original lookup 404; now resolved, see current review below. |
-| Existing tests | Locally passing | 47/47 source and installed-wheel tests on Linux Python 3.13.5; maintainer reports 47/47 on Windows Python 3.14.0 for both suites. |
+| Existing tests | Locally passing | Hardened candidate: 154/154 source and installed-wheel tests on Linux Python 3.13.5, including all original 47 cases. Windows 47/47 source and wheel tests are Phase 2A.2 baseline evidence only. |
 | Package build | Demonstrated locally | Wheel 1.1.10 built and tested outside checkout; Windows clean pinned environment, dependency check and installed wheel successful (maintainer-reported). |
 | Archive inventory | Completed for supplied headers | 7,604 files, 761 groups, 11 periods, 520 duplicate group-period pairs. |
 | Report structure research | Representative sample completed | 32 files; general, bank, insurer roles, dimensions, mixed-language caption, scale and version differences. Full-corpus cell audit pending. |
-| Architecture and API | Review changes required | Phase 2A internal models pushed; public API unchanged. Evidence/identity validation issues below must be resolved or explicitly dispositioned before acceptance. |
+| Architecture and API | Hardened candidate; review pending | R1–R3 corrections locally implemented, public API unchanged. Maintainer review and final remote CI required. |
 | Parser / taxonomy development | Not started | Phase 2B remains gated; source taxonomy IDs and TR-language fixtures not verified. |
 | KAP data access/redistribution | Unverified | Review terms and authorized source access before acquisition and redistribution. |
-| CI | Failed; remediation prepared | Push run 47539137930 and PR run 47539351017 each 10/12; corrected workflow not yet run remotely. |
+| CI | Phase 2A.2 accepted; Phase 2A.3 pending | Push run 47541501634 and PR run 47541508322 each 12/12 at `4444c1a`; no new remote runs for the hardened candidate. |
 | Release | Not ready | Phase 2A acceptance, correctness, compatibility, CI and rights gates outstanding. |
 
 ## Documents
@@ -97,3 +97,29 @@ Both CI runs failed at setup-python for Ubuntu 26.04 x64/Python 3.9 (no matching
 R1–R3 reproduced using synthetic probes; original 47 tests still pass, so they are coverage gaps. The review did not silently change model contracts or modify tests to accommodate them. Decide and implement the fixes with targeted regression tests as a separate Phase 2A change. R4 was an existing documented deferral and is not a requirement to implement a catalog now.
 
 **Acceptance gate:** apply the CI remediation to the existing feature branch; resolve R1–R3, re-run the full 12-job push and PR matrices on the final reviewed HEAD, retain all original assertions and protected files, obtain maintainer review and record final results. No merge, release, or Phase 2B yet.
+
+
+## Phase 2A.3 hardening update — 5 December 2026
+
+This section supersedes earlier pending-CI and R1–R3 status statements, which remain as historical records.
+
+**Approved baseline:** `4444c1a80d47e83664daabd6e592b9c5b026918d` on `feature/phase-2a-foundation`; open unmerged PR #1; seven commits. Both GitHub run records independently confirm that exact HEAD, completed/success; all 12 jobs in each run are successful, for 24/24 overall. [Push run 47541501634](https://github.com/mertkurtcu/kapfinance/actions/runs/47541501634), [PR run 47541508322](https://github.com/mertkurtcu/kapfinance/actions/runs/47541508322). Matrix: Ubuntu 24.04 and Windows, Python 3.9–3.14. The maintainer's clean Windows Python 3.14, pip check, wheel build/install and 47+47 tests refer to this baseline. Phase 2A.2 is formally accepted.
+
+**Candidate:** 19 relevant baseline blobs (including every changed existing file, protected package files, tests and CI) matched GitHub's tree at the approved HEAD. Direct Git clone unavailable; local reconstructed repository is not the complete remote Git commit object. Original 47 tests passed and the previous R1–R3 review probes reproduced the defects before changes. R1–R3 implemented as separate local commits with tests; full replay passed at each step (65, 127, 154 tests respectively). All 47 existing test cases still pass, with two metadata fixtures enriched for the stricter contracts. The original four tests and all seven original assertions in `test_basic.py` remain byte-identical, as do legacy characterization tests and CI.
+
+| Check | Executed result |
+|---|---|
+| Linux x86_64 Python 3.13.5, full source suite in separate venv | 154 passed, no skip/xfail |
+| Original three test modules only | 47 passed |
+| Offline wheel build/install | `kapfinance-1.1.10-py3-none-any.whl`, successful |
+| Dependency checks before/after wheel install | No broken requirements found |
+| Full installed suite outside checkout | 154 passed, no skip/xfail |
+| Wheel content audit | Parser, initializer, models and license byte-identical to source; version 1.1.10, Python >=3.9 and runtime dependency declarations unchanged |
+| Python 3.9 grammar | Passed for package, tests and verification script; not a runtime test |
+| New remote matrix and clean Windows installation | Not executed for candidate; required after push |
+
+Local venv populated from copies of existing installed Linux distributions (not a clean pinned index installation). The standalone pinned wheel distribution is unavailable locally; setuptools 82.0.1 built the wheel successfully offline. Only Python 3.13.5 is available for candidate runtime verification here. PowerShell unavailable. GitHub Git blob creation denied HTTP 403; no remote changes or merge. Full modified files, combined patch, ordered commit patches, Windows application/verification script and logs delivered locally.
+
+**Review outcome:** R1 preserves the five-part key and adds a versioned complete interpretation fingerprint; `assert_snapshot_compatible` rejects different-key misuse and raises `SnapshotCollisionError` for a same-key conflict (compares digest and canonical payload). R2 requires exact authoritative/verified evidence linkage for resolved official IDs and URLs, rejects blank/invalid resolved values, retains conflicting/raw evidence and unknowns; no KAP authentication. R3 requires an explicit immutable local-time resolution, verifies exact UTC against a unique candidate, rejects gaps/overlaps for normalization, and never implicitly loads timezone rules. A caller-loaded `ZoneInfo` helper evaluates both folds by round trip; direct named-zone resolutions are caller attestations, not independent verification. See `IMPLEMENTATION_PLAN.md` and `DATA_DICTIONARY.md` for exact contract. `ReportMetadata` and `SourceLocation` JSON envelopes are now v2; unsafe v1 payloads are rejected (no migration, unreleased internal models). Physical IDs and evidence revision algorithm unchanged. These decisions need maintainer review before acceptance. R4 remains deferred: catalog must use independent capture-event identity and must not deduplicate by location key. R5 malformed nested JSON exception consistency remains nonblocking technical debt. R6 Python socket blocking is not an operating-system network sandbox. F-001/F-002 parser defects remain characterized, unchanged. No acquisition, catalog, storage subsystem or real KAP report added.
+
+**Next gate:** apply and review the local candidate at the approved feature HEAD, execute clean Windows Python 3.14 source and wheel suites, push the feature branch and require 12/12 push plus 12/12 PR jobs on the new final commit; then record results and obtain explicit maintainer acceptance. No merge, release or Phase 2B authorization.

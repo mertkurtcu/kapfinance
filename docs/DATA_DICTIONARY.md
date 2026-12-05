@@ -1,6 +1,6 @@
 # Kapfinance — Financial data dictionary
 
-29 November 2026 | Proposed schema v0.1 | Not implemented. `?` means nullable/unknown, never a made-up default. Internal stable identifiers are not asserted official KAP identifiers. Decimal serialized as base-10 strings. Dates ISO 8601; publication preserves literal and local timezone resolution separately. Enums support `unknown` where source evidence insufficient.
+29 November 2026 | Proposed schema v0.1 | Broader financial schema not implemented; Phase 2A.3 candidate source/metadata contract below supersedes earlier source and metadata field proposals. `?` means nullable/unknown, never a made-up default. Internal stable identifiers are not asserted official KAP identifiers. Decimal serialized as base-10 strings. Dates ISO 8601; publication preserves literal and local timezone resolution separately. Enums support `unknown` where source evidence insufficient.
 
 ## Entities and relations
 
@@ -135,3 +135,42 @@ ASELS 1688432, balance sheet, cash row `general_role_210015-row-4`, current inst
 AKBNK 1688323 assets current total 4,197,902 million TL; TC 2,644,107 and FC 1,553,795 in separate dimension members. Total normalized `4197902000000` TRY. Never aggregate TC + FC + Total. AGESA 1687702 blank or literal zero preserved with different status, and scope separate.
 
 ASELS typed EPS raw `580,50000000`, parsed Decimal `580.50000000` if locale confirmed; unit per_share, denomination/scale unresolved, normalized null. Do not scale with monetary header. Original Turkish caption remains even with English parent label.
+
+
+## Phase 2A.3 internal source/metadata contract (candidate)
+
+The following describes the locally implemented `kapfinance.models` types; it supersedes corresponding proposed field names above, not the broader observation schema. Package remains 1.1.10; internal metadata JSON format is independently versioned. Acceptance pending final review and CI.
+
+| Field / method | Type | Invariant |
+|---|---|---|
+| SourceDocument.sha256 | str | Lowercase 64-hex SHA-256 of exact undecoded bytes; never a metadata hash |
+| SourceReportRef.report_id | str | `sha256:<digest>:report:<ordinal>`; explicit nonnegative source ordinal |
+| SourceLocation.location_key | tuple | namespace, locator kind, original locator, optional member occurrence, document SHA-256; not an event ID |
+| SourceLocation.evidence | tuple[Evidence, ...] | Ordered original literals, includes URL authority evidence; retained independent of location key |
+| ReportMetadata.snapshot_key | tuple[str, str, str, str, str] | report_id, schema_version, extractor_version, config_hash, evidence_revision |
+| evidence_revision | str | SHA-256 of ordered canonical evidence array; independent from interpretation |
+| interpretation_fingerprint | str | SHA-256 of complete canonical interpretation envelope, excluding itself; derived, verified on JSON load |
+| canonical_interpretation() | str | Deterministic domain-versioned JSON including every interpretation field, evidence and issues, explicit nulls |
+| candidate_filename_disclosure_id | str? | Original filename token; never an official ID by inference |
+| verified_kap_id, verified_issuer_id | str? | Exact nonblank, printable no-whitespace identifier, leading zeros retained; owning record's matching authoritative/verified evidence required |
+| SourceLocation.verified_url | str? | Absolute HTTP(S) ASCII URI, valid hostname/IP, port and escapes, no credentials; exact matching authoritative/verified evidence required |
+| Evidence.field | str | Exact owning model attribute for a verification link |
+| Evidence.kind | enum | filename, body, authoritative, explicit_assumption |
+| Evidence.original_literal | str | Verbatim source value; empty/whitespace literals retained |
+| Evidence.locator | str | Nonblank source reference, not independently authenticated |
+| Evidence.resolution_status | enum | unknown, observed, verified, assumed, conflict |
+| publication_raw | str? | Literal, including empty string |
+| publication_local | datetime? | Naive local wall time, fold=0 |
+| publication_timezone | str? | Named label or canonical fixed UTC offset; no implied default |
+| publication_timezone_provenance | enum? | verified / assumed; required for non-null timezone |
+| publication_time_resolution | PublicationTimeResolution? | Explicit time/zone candidate resolution; null if unresolved |
+| PublicationTimeResolution.local | datetime | Exact same naive local wall time |
+| PublicationTimeResolution.timezone_name | str | Exact same zone label |
+| PublicationTimeResolution.possible_offsets_seconds | tuple[int, ...] | Unique sorted candidate offsets within ±24h (exclusive); 0 = nonexistent, 1 = unique, 2 = ambiguous |
+| PublicationTimeResolution.rules_source | str | Nonblank caller-supplied source/version description; fixed-offset helper uses explicit fixed offset |
+| publication_utc | datetime? | Aware UTC only if exact unique explicit resolution and provenance; no normalization for gaps/overlaps |
+| retrieved_at | datetime? | Actual capture time, UTC-normalized; never publication evidence |
+
+For non-null verified identifiers/URL, all AUTHORITATIVE + VERIFIED literals for the exact field must agree with the selected value. Other evidence (including explicit CONFLICT) remains untouched; contradictory authoritative verified claims require unresolved None until externally resolved. Caller verifies actual KAP authority; model checks structure, not authentication. Named-zone candidate offsets from caller-supplied rules are attestations; model never loads a timezone DB implicitly. Use a caller-loaded keyed ZoneInfo helper for transition-aware resolution. No UTC if rules unavailable or ambiguity/gap unresolved. See `IMPLEMENTATION_PLAN.md` for canonical encoding, URL syntax and exact guard contract.
+
+ReportMetadata and SourceLocation JSON envelope version 2 rejects old v1 payloads; no automatic migration for unreleased internal models. Other existing records and new PublicationTimeResolution use v1. Key reuse must use `assert_snapshot_compatible`: same key plus identical canonical payload/digest only; conflicts raise and must not overwrite. Independent capture event IDs are deferred to 2B and must not collapse otherwise identical captures via location_key. No persistence or catalog implemented in 2A.3.
