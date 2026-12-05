@@ -6,9 +6,11 @@ from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from datetime import date, datetime, timezone
 from enum import Enum
 from hashlib import sha256
+import ipaddress
 import json
 import re
 from typing import Optional, Tuple
+from urllib.parse import urlsplit
 
 
 def _digest(value: str) -> None:
@@ -126,6 +128,9 @@ class SourceLocation(_Record):
     member_occurrence: Optional[int] = None
     verified_url: Optional[str] = None
     retrieved_at: Optional[datetime] = None
+    evidence: Tuple["Evidence", ...] = ()
+
+    _json_version = 2
 
     def __post_init__(self):
         _digest(self.document_sha256)
@@ -134,7 +139,10 @@ class SourceLocation(_Record):
             _string(value)
         if self.member_occurrence is not None:
             _nonnegative(self.member_occurrence)
-        _optional_text(self.verified_url)
+        _validate_evidence(self.evidence)
+        if self.verified_url is not None:
+            _validate_url(self.verified_url)
+            _require_verified_evidence("verified_url", self.verified_url, self.evidence)
         if self.retrieved_at is not None:
             object.__setattr__(self, "retrieved_at", _aware_utc(self.retrieved_at))
 
@@ -147,6 +155,7 @@ class SourceLocation(_Record):
     def _from_data(cls, data):
         if data["retrieved_at"] is not None:
             data["retrieved_at"] = datetime.fromisoformat(data["retrieved_at"])
+        data["evidence"] = _evidence_from_json(data["evidence"])
         return cls(**data)
 
 
@@ -218,6 +227,68 @@ class Evidence(_Record):
         return cls(**data)
 
 
+def _validate_evidence(evidence: Tuple[Evidence, ...]) -> None:
+    if type(evidence) is not tuple or any(type(item) is not Evidence for item in evidence):
+        raise ValueError("Evidence must be a tuple of Evidence records")
+
+
+def _evidence_from_json(data) -> Tuple[Evidence, ...]:
+    if type(data) is not list:
+        raise ValueError("Expected JSON array for evidence")
+    return tuple(Evidence._from_data(item) for item in data)
+
+
+def _require_verified_evidence(name: str, value: str, evidence: Tuple[Evidence, ...]) -> None:
+    """Check caller-supplied authority labels; never authenticate a source here."""
+    _string(value)
+    if any(char.isspace() or not char.isprintable() for char in value):
+        raise ValueError(f"Invalid verified value for {name}")
+    literals = {item.original_literal for item in evidence
+                if item.field == name and item.kind is EvidenceKind.AUTHORITATIVE
+                and item.resolution_status is ResolutionStatus.VERIFIED}
+    if literals != {value}:
+        raise ValueError(f"{name} requires matching, noncontradictory authoritative verification evidence")
+
+
+def _validate_url(value: str) -> None:
+    """Absolute HTTP(S) URI, no userinfo, valid host/port/percent encoding."""
+    _string(value)
+    if not re.fullmatch(r"[A-Za-z0-9:/?#\[\]@!$&'()*+,;=._~%-]+", value):
+        raise ValueError("Invalid verified URL characters")
+    if re.search(r"%(?![0-9A-Fa-f]{2})", value):
+        raise ValueError("Invalid verified URL percent escape")
+    try:
+        parts = urlsplit(value)
+        host, port = parts.hostname, parts.port
+        if parts.scheme not in ("http", "https") or not host or parts.username is not None:
+            raise ValueError("Expected absolute HTTP(S) URL without credentials")
+        if port is not None and not 1 <= port <= 65535:
+            raise ValueError("Invalid URL port")
+        # RFC 3986 path/query/fragment characters; raw brackets are authority-only.
+        if (not re.fullmatch(r"[A-Za-z0-9._~!$&'()*+,;=:@%/\-]*", parts.path)
+                or not re.fullmatch(r"[A-Za-z0-9._~!$&'()*+,;=:@%/?\-]*", parts.query)
+                or not re.fullmatch(r"[A-Za-z0-9._~!$&'()*+,;=:@%/?\-]*", parts.fragment)):
+            raise ValueError("Invalid URL path, query or fragment")
+        if parts.netloc.startswith("["):
+            if not re.fullmatch(r"\[[0-9A-Fa-f:.]+\](?::[0-9]+)?", parts.netloc):
+                raise ValueError("Invalid IPv6 authority")
+            ipaddress.IPv6Address(host)
+        else:
+            if not re.fullmatch(r"[A-Za-z0-9.-]+(?::[0-9]+)?", parts.netloc):
+                raise ValueError("Invalid URL authority")
+            # Reject invalid numeric IP literals rather than treating them as DNS.
+            if re.fullmatch(r"[0-9.]+", host):
+                ipaddress.IPv4Address(host)
+            else:
+                dns = host.rstrip(".") if host.endswith(".") else host
+                if (len(dns) > 253 or any(not re.fullmatch(
+                        r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label)
+                        for label in dns.split("."))):
+                    raise ValueError("Invalid URL hostname")
+    except ValueError as exc:
+        raise ValueError(f"Invalid verified URL: {exc}") from exc
+
+
 @dataclass(frozen=True)
 class ReportMetadata(_Record):
     """Versioned interpretation, separate from physical report identity.
@@ -263,7 +334,7 @@ class ReportMetadata(_Record):
         _string(self.extractor_version)
         _digest(self.config_hash)
         for name in ("filename_report_group", "candidate_filename_disclosure_id",
-                     "verified_kap_id", "raw_issuer_name", "verified_issuer_id",
+                     "raw_issuer_name",
                      "publication_raw", "raw_scope", "language", "disclosure_type_raw"):
             _optional_text(getattr(self, name))
         if self.nominal_fiscal_year is not None:
@@ -300,8 +371,11 @@ class ReportMetadata(_Record):
         if self.verified_correction_of is not None:
             if type(self.verified_correction_of) is not SourceReportRef or self.verified_correction_of == self.report_ref:
                 raise ValueError("Invalid correction reference")
-        if type(self.evidence) is not tuple or any(type(item) is not Evidence for item in self.evidence):
-            raise ValueError("Evidence must be a tuple of Evidence records")
+        _validate_evidence(self.evidence)
+        for name in ("verified_kap_id", "verified_issuer_id"):
+            value = getattr(self, name)
+            if value is not None:
+                _require_verified_evidence(name, value, self.evidence)
         if type(self.issues) is not tuple:
             raise ValueError("Issues must be a tuple")
         for issue in self.issues:
@@ -344,9 +418,9 @@ class ReportMetadata(_Record):
         data["scope"] = Scope(data["scope"])
         if data["publication_timezone_provenance"] is not None:
             data["publication_timezone_provenance"] = TimezoneProvenance(data["publication_timezone_provenance"])
-        if type(data["evidence"]) is not list or type(data["issues"]) is not list:
-            raise ValueError("Expected JSON arrays for evidence and issues")
-        data["evidence"] = tuple(Evidence._from_data(item) for item in data["evidence"])
+        if type(data["issues"]) is not list:
+            raise ValueError("Expected JSON array for issues")
+        data["evidence"] = _evidence_from_json(data["evidence"])
         data["issues"] = tuple(data["issues"])
         result = cls(**data)
         if result.evidence_revision != expected_revision:

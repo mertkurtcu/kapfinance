@@ -122,8 +122,9 @@ def test_unknowns_conflicts_and_roundtrip():
         assert payload[field] is None
     assert unknown.scope is Scope.UNKNOWN
     conflict = Evidence("scope", EvidenceKind.FILENAME, "Solo", "filename", ResolutionStatus.CONFLICT)
+    verification = Evidence("verified_kap_id", EvidenceKind.AUTHORITATIVE, "0043", "official locator", ResolutionStatus.VERIFIED)
     item = metadata(candidate_filename_disclosure_id="00042", verified_kap_id="0043",
-                    raw_issuer_name="Şirket", evidence=(EVIDENCE, conflict), issues=("conflict",),
+                    raw_issuer_name="Şirket", evidence=(EVIDENCE, conflict, verification), issues=("conflict",),
                     fiscal_start=date(2024, 1, 1), fiscal_end=date(2024, 3, 31), nominal_fiscal_quarter=1,
                     verified_correction_of=SourceReportRef("b" * 64, 0))
     restored = ReportMetadata.from_json(item.to_json())
@@ -132,7 +133,7 @@ def test_unknowns_conflicts_and_roundtrip():
     assert restored.evidence_revision == item.evidence_revision
     assert restored.verified_kap_id == "0043"
     assert restored.candidate_filename_disclosure_id == "00042"
-    assert restored.evidence == (EVIDENCE, conflict)
+    assert restored.evidence == (EVIDENCE, conflict, verification)
     assert restored.scope is Scope.UNKNOWN
     for record in (SourceDocument(DIGEST, 1), REF, EVIDENCE):
         assert type(record).from_json(record.to_json()) == record
