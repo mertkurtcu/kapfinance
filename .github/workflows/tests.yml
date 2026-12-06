@@ -2,7 +2,9 @@ name: Offline tests and package verification
 
 on:
   push:
-    branches: [main, feature/phase-2a-foundation]
+    branches:
+      - main
+      - 'feature/**'
   pull_request:
   workflow_dispatch:
 
