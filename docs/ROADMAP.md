@@ -127,3 +127,7 @@ Phase 2A is closed at main `9f51b0d9689fb1fc2ffae93f56ae128b8342b1e4`; main CI 1
 | 2B.6 | Final Phase 2B review and merge preparation | Not authorized |
 
 2B.1 gates: exact bytes and digest, separate independent captures with nullable retrieval times, canonical same-ID compatibility, typed failures with no fabricated source, deterministic versioned serialization, unchanged 154 baseline cases and protected contracts, source/installed wheel checks, all 12 push and 12 PR jobs at reviewed HEAD, maintainer acceptance. Persistent R4 deduplication and conflict retention are explicitly deferred. R5/R6, F-001/F-002 remain; full financial reconciliation and release remain outside 2B.
+
+## Phase 2B.2A acceptance and 2B.2B gate
+
+Phase 2B.2A accepted 2026-12-05; Phase 2B.2B authorized solely for internal physical enumeration of the three reviewed Excel-compatible UTF-8 HTML single-occurrence profiles. Preserve 289 baseline cases and all accepted contracts. Require 24/24 private original-source outcomes on Linux and Windows, complete source and installed-wheel regression, exact protected blobs and 12/12 push plus 12/12 PR CI jobs at the reviewed HEAD. No archive-wide claim: the 2,881-member archive header inventory is not a content survey; complete survey required before 2B.5 acceptance. No subsequent milestone, merge, readiness change or release authorized.
