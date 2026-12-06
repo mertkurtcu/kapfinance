@@ -278,3 +278,14 @@ def test_stable_issue_codes_despite_native_wording(monkeypatch):
     assert a.status is Status.MALFORMED and a.diagnostics[0].code is IssueCode.PARSER_DIAGNOSTIC
     assert a == b
     monkeypatch.setattr(etree, 'fromstring', original)
+
+
+def test_newline_correction_has_distinct_enumerator_version(good):
+    assert good.enumerator_version == 'enumeration-v2'
+    former = replace(good, enumerator_version='enumeration-v1')
+    assert former.interpretation_key != good.interpretation_key
+    assert former.interpretation_fingerprint != good.interpretation_fingerprint
+    assert_physical_mapping_compatible(former, good)
+    with pytest.raises(EnumerationSourceVerificationError):
+        verify_source_interpretation(source(markup()), former)
+    assert verify_source_interpretation(source(markup()), good, established=former).interpretation == good

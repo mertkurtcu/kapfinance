@@ -239,3 +239,128 @@ def test_bom_container_conflict():
     result = run(b'\xef\xbb\xbfPK\x03\x04')
     assert result.status is Status.AMBIGUOUS
     assert result.diagnostics[0].code is IssueCode.ENCODING_CONFLICT
+
+
+@pytest.mark.parametrize('raw', [markup(cell='<div title="'+('a'*65_537)+'">x</div>'),
+                                 markup().replace(b'TEST</o:BUSINESSGROUP>', b'a'*65_537+b'</o:BUSINESSGROUP>')],
+                         ids=['oversized-attribute', 'oversized-comment'])
+def test_token_limits_before_parser(raw, monkeypatch):
+    monkeypatch.setattr(lexical, 'restricted_parser', lambda: pytest.fail('parser called'))
+    assert run(raw).status is Status.RESOURCE_LIMIT
+
+
+def test_unassigned_nested_layout_with_no_rows():
+    raw = markup(cell='<table class="taxonomy-title-panel"><tbody></tbody></table>', nested=False)
+    assert run(raw).status is Status.AMBIGUOUS
+
+
+def test_role_marker_outside_statement():
+    raw = markup().replace(b'<div>Year:', b'<div class="tbl_general_role_210015">Year:')
+    assert run(raw).status is not Status.COMPLETE
+
+
+# Cross-profile newline behavior is reproduced using the exact supported
+# source spellings. DOM mutation here simulates a preserving parser; it is
+# not a claim to run the Windows libxml2 build on this machine.
+def _newline_fields_markup():
+    return markup(cell='<div title="A\r\nB&#13;&#10;C">A\r\nB&#13;&#10;C'
+                       '<span>x</span>D\nE\r\nF&#13;&#10;G</div>').replace(
+        b'>TEST</o:BUSINESSGROUP>', b'>TE\r\nST</o:BUSINESSGROUP>').replace(
+        b'</head><body><h1>', b'</head>\r\n<body>\n<h1>')
+
+
+@pytest.mark.parametrize('preserve', [False, True], ids=['normalize-literal', 'preserve-literal'])
+def test_cross_profile_literal_newline_fields(preserve, monkeypatch):
+    raw = _newline_fields_markup()
+    original = lexical.corroborate
+    newline = '\r\n' if preserve else '\n'
+
+    def profile(root, lex, config):
+        root.find('head').tail = newline
+        root.find('body').text = '\n'
+        comment = next(root.iter(etree.Comment))
+        comment.text = comment.text.replace('TE\r\nST', 'TEST').replace('TE\nST', 'TEST').replace('TEST', 'TE'+newline+'ST')
+        for elem in root.xpath('.//div[@title]'):
+            elem.set('title', 'A'+newline+'B\r\nC')
+            elem.text = 'A'+newline+'B\r\nC'
+            elem[0].tail = 'D\nE'+newline+'F\r\nG'
+        return original(root, lex, config)
+
+    monkeypatch.setattr(lexical, 'corroborate', profile)
+    result = run(raw)
+    assert result.status is Status.COMPLETE
+    boundary, = result.boundaries
+    assert boundary.end_byte_exclusive == len(raw)
+    assert boundary.span_sha256 == hashlib.sha256(raw).hexdigest()
+    assert run(raw).to_json() == result.to_json()
+
+
+@pytest.mark.parametrize('field', ['text', 'tail', 'attribute', 'comment', 'root-tail'],
+                         ids=['text', 'tail', 'attribute', 'comment', 'root-tail'])
+def test_non_equivalent_newline_fields_fail_closed(field, monkeypatch):
+    raw = _newline_fields_markup()
+    original = lexical.corroborate
+
+    def change(root, lex, config):
+        elem = root.xpath('.//div[@title]')[0]
+        if field == 'text':
+            elem.text = 'A\nB\nC'  # decoded CR reference must not disappear
+        elif field == 'tail':
+            elem[0].tail = 'D\nE\nF\nG'
+        elif field == 'attribute':
+            elem.set('title', 'A\nB\nC')
+        elif field == 'comment':
+            next(root.iter(etree.Comment)).text += 'x'
+        else:
+            root.find('head').tail = '\n '
+        return original(root, lex, config)
+
+    monkeypatch.setattr(lexical, 'corroborate', change)
+    result = run(raw)
+    assert result.status is Status.MALFORMED
+    assert result.diagnostics[0].code is IssueCode.LEXICAL_DOM_MISMATCH
+
+
+@pytest.mark.parametrize('spelling', ['&#13;&#10;', '&#13;\n'],
+                         ids=['two-references', 'reference-plus-literal-lf'])
+def test_decoded_cr_not_equivalent_to_literal_newline(spelling, monkeypatch):
+    raw = markup(cell='A'+spelling+'B', nested=False)
+    original = lexical.corroborate
+    assert run(raw).status is Status.COMPLETE
+
+    def drop_cr(root, lex, config):
+        for elem in root.iter('td'):
+            if elem.text == 'A\r\nB':
+                elem.text = 'A\nB'
+        return original(root, lex, config)
+
+    monkeypatch.setattr(lexical, 'corroborate', drop_cr)
+    assert run(raw).status is Status.MALFORMED
+
+
+def test_literal_lf_does_not_allow_unwitnessed_crlf(monkeypatch):
+    raw = markup(cell='A\nB', nested=False)
+    original = lexical.corroborate
+
+    def insert_cr(root, lex, config):
+        for elem in root.iter('td'):
+            if elem.text == 'A\nB':
+                elem.text = 'A\r\nB'
+        return original(root, lex, config)
+
+    monkeypatch.setattr(lexical, 'corroborate', insert_cr)
+    assert run(raw).status is Status.MALFORMED
+
+
+def test_lf_crlf_distinct_document_identity_and_source_coordinates():
+    lf = markup(cell='Çığ\nşükrü').replace(b'</head><body>', b'</head>\n<body>')
+    crlf = lf.replace(b'\n', b'\r\n')
+    first, second = run(lf), run(crlf)
+    assert first.status is second.status is Status.COMPLETE
+    assert first.document_sha256 != second.document_sha256
+    assert first.proposed_report_refs != second.proposed_report_refs
+    for raw, result in [(lf, first), (crlf, second)]:
+        assert result.boundaries[0].end_byte_exclusive == len(raw)
+        title = next(a for a in result.evidence if a.kind is EvidenceKind.REPORT_TITLE)
+        assert title.start_byte == raw.index(b'<h1>Financial Report')
+        assert raw[title.start_byte:title.end_byte_exclusive] == b'<h1>Financial Report</h1>'
