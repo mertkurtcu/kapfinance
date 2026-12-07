@@ -131,3 +131,7 @@ Phase 2A is closed at main `9f51b0d9689fb1fc2ffae93f56ae128b8342b1e4`; main CI 1
 ## Phase 2B.2A acceptance and 2B.2B gate
 
 Phase 2B.2A accepted 2026-12-05; Phase 2B.2B authorized solely for internal physical enumeration of the three reviewed Excel-compatible UTF-8 HTML single-occurrence profiles. Preserve 289 baseline cases and all accepted contracts. Require 24/24 private original-source outcomes on Linux and Windows, complete source and installed-wheel regression, exact protected blobs and 12/12 push plus 12/12 PR CI jobs at the reviewed HEAD. No archive-wide claim: the 2,881-member archive header inventory is not a content survey; complete survey required before 2B.5 acceptance. No subsequent milestone, merge, readiness change or release authorized.
+
+## Phase 2B.3 authorized gate — 6 December 2026
+
+Supersedes the earlier 2B.2 pending and 2B.3 not-authorized rows: 2B.2B/R and 2B.3A accepted; 2B.3B implementation authorized, final acceptance pending. Require complete source/installed tests, private comparison-v2, exact full-tree and staged replay, fresh pinned environments, actual Windows and Linux and new 24/24 CI. 2B.4 persistence, 2B.5 archive validation and 2B.6 remain separately gated. The 2,881 regular archive members are not a complete content survey; 24 representative originals cannot establish archive-wide support.
