@@ -135,3 +135,7 @@ Phase 2B.2A accepted 2026-12-05; Phase 2B.2B authorized solely for internal phys
 ## Phase 2B.3 authorized gate — 6 December 2026
 
 Supersedes the earlier 2B.2 pending and 2B.3 not-authorized rows: 2B.2B/R and 2B.3A accepted; 2B.3B implementation authorized, final acceptance pending. Require complete source/installed tests, private comparison-v2, exact full-tree and staged replay, fresh pinned environments, actual Windows and Linux and new 24/24 CI. 2B.4 persistence, 2B.5 archive validation and 2B.6 remain separately gated. The 2,881 regular archive members are not a complete content survey; 24 representative originals cannot establish archive-wide support.
+
+## CP07 candidate delivery boundary
+
+M01–M07 implemented and accepted at checkpoint scope; M08 supplementary package evidence and M09 component verification delivered. Full baseline recovery resolved. Final candidate review and remaining environment/maintainer/CI verification precede any separate Phase 2B.4 authorization. No archive-wide compatibility or release claim.
