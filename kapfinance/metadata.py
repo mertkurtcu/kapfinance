@@ -1563,6 +1563,236 @@ def assert_statement_mapping_compatible(established,incoming):
 
 
 # Resolution works on original-source observations only. No amount parsing.
+class _Resolution:
+    def __init__(self, acquisition):
+        self.a=acquisition
+        self.obs=acquisition.observations
+        self.index={o.observation_id:i for i,o in enumerate(self.obs)}
+        self.issues=[]
+
+    def select(self, *names, ordinal=None):
+        return tuple(o for o in self.obs if o.evidence.field in names and (ordinal is None or o.statement_ordinal==ordinal))
+
+    def ids(self, observations):
+        return tuple(o.observation_id for o in observations)
+
+    def order(self, ids):
+        return tuple(sorted(set(ids),key=self.index.__getitem__))
+
+    def issue(self, name, reason, ids=(), ordinal=None, span=None):
+        issue = _decision_issue(name, reason, self.order(ids), ordinal, span)
+        if issue is None:
+            return
+        if issue not in self.issues:
+            if len(self.issues)>=self.a.config.max_issues:raise _Budget(ReasonCode.LIMIT_ISSUES)
+            self.issues.append(issue)
+            self.a.projected.append("issues", issue)
+            self.a.projected.append("base_issues", issue.projection)
+
+    def put(self,d,name,state,reason,ids=(),ordinal=None,span=None):
+        state=FieldState(state);reason=ReasonCode(reason)
+        d[name]=FieldDecision(name,state,self.order(ids),reason)
+        self.issue(name,reason,ids,ordinal,span)
+
+    def raw(self,d,name,ordinal=None,labels=False):
+        values=self.select(name,ordinal=ordinal)
+        ids=self.ids(self.select(name,*((name+'_label',) if labels else ()),ordinal=ordinal))
+        value, token = _raw_result(o.evidence.original_literal for o in values)
+        self.put(d, name, _state_from_token(token), token.split(':', 1)[1], ids, ordinal)
+        return value
+
+    def contexts(self,pair,ordinal):
+        from ._metadata_evidence import PERIOD
+        cells=pair.cells; results=[]
+        by_pos={(c.row,c.column):c for c in cells}
+        q=[c for c in cells if c.observation.evidence.field=='column_qualifier']
+        parents=[by_pos.get((0,i)) for i in (1,2)]
+        grid=pair.grid
+        def parent_relation(c):
+            match=PERIOD.fullmatch(c.view) if c else None
+            return (match[1] if match and not match[2] and not match[4]
+                    and c.axis is ContextAxis.COLUMN_HEADER
+                    and c.observation.evidence.field=='period_context' else None)
+        good_grid=(pair.role in ('banks_role_210011','banks_role_210500') and len(grid)==2 and
+                   tuple(x[0] for x in grid[0])==('3','3','3') and len(grid[1])==7 and grid[1][0][0]=='3' and
+                   all(x[0] in (None,'1') for x in grid[1][1:]) and all(x[1] in (None,'1') for row in grid for x in row) and
+                   {parent_relation(x) for x in parents}=={'Current Period','Previous Period'} and
+                   [(c.row,c.column,c.view) for c in q]==[(1,i,v) for i,v in enumerate(('TC','FC','Total')*2,1)])
+        for cell in cells:
+            obs=cell.observation;eid=obs.observation_id;ids=(eid,);d={}
+            kind={'period_context':ContextKind.PERIOD,'column_qualifier':ContextKind.QUALIFIER,'unclassified_context':ContextKind.UNCLASSIFIED}[obs.evidence.field]
+            def put(name,state,reason,extra=()):self.put(d,name,state,reason,ids+extra,ordinal,obs.span)
+            def na(name):put(name,'UNKNOWN','NOT_APPLICABLE')
+            match=PERIOD.fullmatch(cell.view)
+            relation=period_kind=duration=start=end=qualifier=parent=None
+            if kind is ContextKind.PERIOD:
+                relation=PeriodRelation.CURRENT if match[1]=='Current Period' else PeriodRelation.PREVIOUS
+                period_kind=PeriodKind.DURATION if match[4] else PeriodKind.INSTANT
+                duration='3 Months' if match[2] else None
+                for name in ('kind','relation','period_kind'):put(name,'DERIVED','EXPLICIT_LABEL')
+                if duration:put('duration_label','OBSERVED','DIRECT_LITERAL')
+                else:na('duration_label')
+                start=_parse_date(match[3]) if match[4] else None;end=_parse_date(match[4] or match[3])
+                if start and end and start>end:
+                    start=end=None
+                    for name in ('start','end'):put(name,'CONFLICT','REVERSED_INTERVAL')
+                else:
+                    for name,value in (('start',start),('end',end)):
+                        if name=='start' and period_kind is PeriodKind.INSTANT:na(name)
+                        else:put(name,'DERIVED' if value else 'UNSUPPORTED','STRICT_DATE_PARSE' if value else 'INVALID_CALENDAR')
+                na('qualifier');na('parent_period')
+            elif kind is ContextKind.QUALIFIER:
+                qualifier=Qualifier(cell.view);put('kind','DERIVED','EXPLICIT_LABEL');put('qualifier','DERIVED','EXACT_TOKEN_MAP')
+                for name in ('relation','period_kind','duration_label','start','end'):na(name)
+                if good_grid:
+                    # Child unit span contained by exactly one parent colspan.
+                    child_start=3+cell.column-1
+                    parent=next(p.observation.observation_id for j,p in enumerate(parents) if 3+3*j<=child_start<child_start+1<=6+3*j)
+                    put('parent_period','DERIVED','EXACT_GRID',(parent,))
+                else:put('parent_period','AMBIGUOUS','AMBIGUOUS_ASSOCIATION',tuple(p.observation.observation_id for p in parents if p is not None))
+            else:
+                prefix=re.match(r'(Current Period|Previous Period)(?: |$)',cell.view)
+                if prefix and not cell.both_axes:relation=PeriodRelation.CURRENT if prefix[1]=='Current Period' else PeriodRelation.PREVIOUS
+                dimensional = cell.view in ('TC', 'FC', 'Total') and not cell.both_axes
+                state,reason=('AMBIGUOUS','AMBIGUOUS_ASSOCIATION') if cell.both_axes else ('MISSING','BLANK') if not cell.view else ('UNSUPPORTED','UNSUPPORTED_TOKEN')
+                for name in ('kind','relation','period_kind','duration_label','start','end','qualifier'):
+                    if name=='relation' and relation is not None:put(name,'DERIVED','EXPLICIT_LABEL')
+                    elif name=='qualifier' and relation is not None:na(name)
+                    elif dimensional and name=='kind':put(name,'UNSUPPORTED','UNSUPPORTED_LAYOUT')
+                    elif dimensional and name in ('relation','period_kind','duration_label','start','end'):na(name)
+                    else:put(name,state,reason)
+                na('parent_period')
+            result = StatementContext(eid,cell.axis,cell.row,cell.column,kind,obs.evidence.original_literal,relation,period_kind,duration,start,end,*cell.attrs,qualifier,parent,tuple(d[k] for k in sorted(d)))
+            self.a.projected.append(("contexts", ordinal), result)
+            results.append(result)
+        return tuple(results)
+
+    def statement(self,pair,i):
+        d={}; role=self.select('statement_role',ordinal=i)[0];role_id=role.observation_id
+        def ids(*names):return self.ids(self.select(*names,ordinal=i))
+        def put(name,state,reason,links=()):self.put(d,name,state,reason,links,i)
+        put('role_raw','DERIVED','EXPLICIT_LABEL',(role_id,))
+        raw=self.raw(d,'presentation_raw',i,True); raw_scope=self.raw(d,'raw_scope',i,True)
+        mapped, token = _token_result((o.evidence.original_literal for o in self.select('presentation_raw', ordinal=i)),
+                                      _MONEY_TOKENS, monetary=True, unknown=(None, None))
+        for name in ('currency', 'monetary_scale'):
+            put(name, _state_from_token(token), token.split(':', 1)[1], ids('presentation_raw','presentation_raw_label'))
+        scope, token = _token_result((o.evidence.original_literal for o in self.select('raw_scope', ordinal=i)),
+                                     _SCOPE_TOKENS, unknown=Scope.UNKNOWN)
+        put('scope', _state_from_token(token), token.split(':', 1)[1], ids('raw_scope','raw_scope_label'))
+        markers=self.select('language_marker',ordinal=i); tokens={o.evidence.original_literal for o in markers}
+        language='en' if 'content-en' in tokens else None
+        put('language','DERIVED' if language else 'UNKNOWN','APPROVED_PROFILE' if language else 'ABSENT',self.ids(markers))
+        mixed_ids=ids('mixed_language_caption')+(self.ids(markers) if {'content-en','content-tr'}<=tokens else ())
+        mixed=True if mixed_ids else None
+        put('mixed_language_content','OBSERVED' if mixed else 'UNKNOWN','MIXED_LANGUAGE_CUE' if mixed else 'NO_MIXED_CUE',mixed_ids)
+        caption=self.raw(d,'first_abstract_caption_raw',i)
+        contexts=self.contexts(pair,i)
+        short_links = _short_conflict_links(pair.role, contexts)
+        if short_links:
+            self.issue('contexts', ReasonCode.CONTRADICTORY, short_links, i)
+        put('contexts','OBSERVED' if contexts else 'MISSING','POSITIVE_CUE' if contexts else 'ABSENT',tuple(c.evidence_id for c in contexts))
+        cues=ids('accounting_caption_cue');put('accounting_caption_cues','OBSERVED' if cues else 'UNKNOWN','POSITIVE_CUE' if cues else 'NOT_APPLICABLE',cues)
+        for name in ('functional_currency','per_cell_currency'):put(name,'UNKNOWN','NOT_MODELED',ids('presentation_raw','presentation_raw_label','column_qualifier'))
+        result = dict(statement_ordinal=i,role_raw=pair.role,header_span=pair.header,statement_span=pair.statement,role_evidence_id=role_id,presentation_raw=raw,currency=mapped[0],monetary_scale=mapped[1],raw_scope=raw_scope,scope=scope,language=language,mixed_language_content=mixed,first_abstract_caption_raw=caption,decisions=tuple(d[k] for k in sorted(d)),contexts=contexts)
+        # The report key and both derived hashes have known encoded lengths,
+        # independent of their eventual contents (ASCII SHA-256 digests).
+        key = (f'sha256:{self.a.digest}:report:0', SCHEMA, EXTRACTOR, '0'*64, '0'*64)
+        skeleton = dict(result, contexts=(), report_snapshot_key=key,
+                        report_snapshot_fingerprint='0'*64, interpretation_fingerprint='0'*64)
+        self.a.projected.append('statements', _envelope('StatementPresentation', skeleton))
+        return result
+
+    def report(self,source,enumeration):
+        statements=[self.statement(p,i) for i,p in enumerate(self.a.pairs)]
+        d={};base={};extra={}
+        def ids(*names):return self.ids(self.select(*names))
+        def put(name,state,reason,links=()):self.put(d,name,state,reason,links)
+        for name in ('raw_issuer_name','disclosure_type_raw','publication_raw'):base[name]=self.raw(d,name)
+        extra['report_title_raw']=self.raw(d,'report_title_raw')
+        extra['report_type_candidate'], token = _report_type_result(
+            (o.evidence.original_literal for o in self.select('report_title_raw')),
+            (o.evidence.original_literal for o in self.select('disclosure_type_raw')))
+        put('report_type_candidate', _state_from_token(token), token.split(':', 1)[1],
+            ids('report_title_raw', 'disclosure_type_raw'))
+        name_reason=self.a.name_reason
+        put('original_name','UNKNOWN' if name_reason else 'OBSERVED',name_reason or ReasonCode.DIRECT_LITERAL,ids('original_name'))
+        for name in ('filename_report_group','candidate_filename_disclosure_id','filename_nominal_year','filename_nominal_quarter'):
+            selected=self.select(name);v=selected[0].evidence.original_literal if selected else None
+            if v is not None and name.startswith('filename_nominal_'):v=int(v)
+            state,reason=('UNKNOWN',name_reason) if name_reason else ('UNSUPPORTED','UNSUPPORTED_NAME') if v is None else ('UNSUPPORTED','INVALID_CALENDAR') if v==0 else ('UNVERIFIED','FILENAME_CANDIDATE')
+            if v==0:v=None
+            (extra if name.startswith('filename_nominal_') else base)[name]=v
+            put(name,state,reason,ids(name,'original_name'))
+        for name,fn,grammar in (('nominal_fiscal_year','filename_nominal_year',r'[0-9]{4}'),('nominal_fiscal_quarter','filename_nominal_quarter',r'[1-4]')):
+            v, token = _nominal_result((o.evidence.original_literal for o in self.select(name)), extra[fn], year=name=='nominal_fiscal_year')
+            base[name] = v
+            put(name, _state_from_token(token), token.split(':', 1)[1], ids(name, fn) if token=='D:BODY_PRIMARY_WITH_DISAGREEMENT' else ids(name))
+        (pdate, dt), (local, lt) = _publication_results(o.evidence.original_literal for o in self.select('publication_raw'))
+        extra['publication_date']=pdate; base['publication_local']=local
+        put('publication_date', _state_from_token(dt), dt.split(':',1)[1], ids('publication_raw'))
+        put('publication_local', _state_from_token(lt), lt.split(':',1)[1], ids('publication_raw'))
+        for name in ('publication_timezone','publication_timezone_provenance','publication_time_resolution','publication_utc'):put(name,'UNKNOWN','NO_ZONE_RULES',ids('publication_raw'))
+        scope_ids = ids('raw_scope', 'raw_scope_label')
+        for name, (v, token) in zip(('scope', 'raw_scope'), _scope_consensus(
+                tuple(s['scope'] for s in statements), tuple(s['raw_scope'] for s in statements),
+                (o.evidence.original_literal for o in self.select('raw_scope')))):
+            base[name] = v
+            put(name, _state_from_token(token), token.split(':', 1)[1], scope_ids)
+        base['language']='en' if all(s['language']=='en' for s in statements) else None
+        put('language','DERIVED' if base['language'] else 'UNKNOWN','APPROVED_PROFILE' if base['language'] else 'INCOMPLETE_SCOPED_EVIDENCE',ids('language_marker','report_title_raw'))
+        mixed=tuple(e for s in statements for dec in s['decisions'] if dec.field=='mixed_language_content' and dec.state is FieldState.OBSERVED for e in dec.evidence_ids)
+        extra['mixed_language_content']=True if mixed else None;put('mixed_language_content','OBSERVED' if mixed else 'UNKNOWN','MIXED_LANGUAGE_CUE' if mixed else 'NO_MIXED_CUE',mixed)
+        for name in ('office_businessgroup','office_businessgroupid','source_encoding','office_generator'):
+            _, token = _raw_result(o.evidence.original_literal for o in self.select(name))
+            if token == 'C:CONTRADICTORY':
+                token = 'S:UNSUPPORTED_LAYOUT'
+            put(name, _state_from_token(token), token.split(':',1)[1], ids(name))
+        for name,link in (('verified_kap_id',ids('candidate_filename_disclosure_id','identity_or_correction_search_cue')),('verified_issuer_id',ids('raw_issuer_name','office_businessgroup','office_businessgroupid','identity_or_correction_search_cue'))):put(name,'UNVERIFIED','NO_AUTHORITY',link)
+        put('verified_correction_of', 'UNVERIFIED', 'NO_CORRECTION_AUTHORITY',
+            ids('identity_or_correction_search_cue'))
+        put('amendment_indicator', 'UNKNOWN', 'NO_CORRECTION_AUTHORITY',
+            ids('identity_or_correction_search_cue', 'disclosure_type_raw'))
+        cue=ids('accounting_caption_cue')
+        for name in ('ias29_application','restatement_status'):put(name,'UNKNOWN','CAPTION_ONLY' if cue else 'ACCOUNTING_BASIS_NOT_ESTABLISHED',cue)
+        put('accounting_caption_cues','OBSERVED' if cue else 'UNKNOWN','POSITIVE_CUE' if cue else 'NOT_APPLICABLE',cue)
+        for name,value in (('report_currency','currency'),('report_monetary_scale','monetary_scale')):
+            links=ids('presentation_raw','presentation_raw_label');put(name,'UNKNOWN','NOT_MODELED',links)
+            if len({s[value] for s in statements if s[value] is not None})>1:self.issue(name,ReasonCode.PRESENTATION_HETEROGENEITY,links)
+        coverage=_coverage(statements)
+        for name,(value,state,reason,links) in zip(('current_coverage_start','current_coverage_end'),coverage):
+            extra[name]=value;put(name,state,reason,links)
+        for name,coverage_name in (('fiscal_start','current_coverage_start'),('fiscal_end','current_coverage_end')):put(name,'UNKNOWN','NO_DIRECT_FISCAL_BOUNDS',d[coverage_name].evidence_ids)
+        previous=tuple(c.evidence_id for s in statements for c in s['contexts'] if c.relation is PeriodRelation.PREVIOUS)
+        put('comparative_contexts','OBSERVED' if previous else 'UNKNOWN','POSITIVE_CUE' if previous else 'NOT_APPLICABLE',previous)
+        end=extra['current_coverage_end'];year=base['nominal_fiscal_year'];quarter=base['nominal_fiscal_quarter']
+        if end and ((year is not None and year!=end.year) or (quarter is not None and quarter!=(end.month-1)//3+1)):
+            self.issue('current_coverage_end',ReasonCode.CALENDAR_BUCKET_DIFFERENCE,d['current_coverage_end'].evidence_ids+ids('nominal_fiscal_year','nominal_fiscal_quarter'))
+        issues=tuple(sorted(self.issues,key=lambda i:i.order_key))
+        key=enumeration.interpretation_key
+        for decision in d.values():
+            self.a.projected.append('report_decisions', decision)
+        # Do not construct the accepted legacy model after an already proven
+        # canonical overflow. Issue admission has now finished.
+        self.a.projected.check()
+        _canonical({'evidence': tuple(_LegacyProjection(o.evidence) for o in self.obs),
+                    'issues': tuple(i.projection for i in issues)},
+                   self.a.config.max_canonical_bytes)
+        report=ReportMetadata(enumeration.proposed_report_refs[0],SCHEMA,EXTRACTOR,_effective_config(self.a.config,key),**base,evidence=tuple(o.evidence for o in self.obs),issues=tuple(i.projection for i in issues))
+        legacy = {f.name: getattr(report,f.name) for f in fields(report)}
+        legacy.update(evidence=(), issues=())
+        skeleton = _envelope('MetadataInterpretation', dict(
+            document_size_bytes=len(source.raw_bytes), enumeration_key=key,
+            enumeration_fingerprint=enumeration.interpretation_fingerprint,
+            config=self.a.config, report_metadata={'type':'ReportMetadata','version':2,'data':_LegacyProjection(legacy)},
+            observations=(), report_decisions=(), statements=(), issues=(),
+            interpretation_fingerprint='0'*64, **extra))
+        self.a.projected.add(skeleton)
+        self.a.projected.check()
+        companions=tuple(StatementPresentation(report.snapshot_key,report.interpretation_fingerprint,**s) for s in statements)
+        return MetadataInterpretation(len(source.raw_bytes),key,enumeration.interpretation_fingerprint,self.a.config,report,**extra,observations=self.obs,report_decisions=tuple(d[k] for k in sorted(d)),statements=companions,issues=issues)
+
+
 def _parse_date(value):
     if not re.fullmatch(r'[0-9]{2}\.[0-9]{2}\.[0-9]{4}',value):return None
     try:return date(int(value[6:]),int(value[3:5]),int(value[:2]))
@@ -1980,3 +2210,56 @@ def _bounded_notes(notes, truncated=False):
         truncated = truncated or len(note) > 512 or len(raw) > 512
         result.append(raw[:512].decode('utf-8', 'ignore'))
     return tuple(result), truncated
+
+
+def extract_metadata(source: IngestedSource, enumeration: EnumerationInterpretation, *, config: MetadataConfig=MetadataConfig(), established_enumeration: Optional[EnumerationInterpretation]=None, established_metadata: Optional[MetadataInterpretation]=None) -> MetadataRun:
+    """Replay exact physical proof, acquire and resolve a candidate, check guards."""
+    from ._metadata_evidence import Acquisition
+    from .enumeration import (EnumerationSourceVerificationError, EnumerationInterpretationCollisionError,
+                              EnumerationMappingConflictError, ParserProfile)
+    _require(type(source) is IngestedSource and type(enumeration) is EnumerationInterpretation and type(config) is MetadataConfig,'Invalid extractor arguments')
+    _require(established_metadata is None or type(established_metadata) is MetadataInterpretation,'Invalid established metadata')
+    try:verified=verify_source_interpretation(source,enumeration,established=established_enumeration)
+    except EnumerationSourceVerificationError as exc:
+        reason = (ReasonCode.SOURCE_MISMATCH
+                  if source.document.sha256 != enumeration.document_sha256
+                  or len(source.raw_bytes) != enumeration.size_bytes else
+                  ReasonCode.PROFILE_MISMATCH
+                  if enumeration.parser_profile != ParserProfile.current() else
+                  ReasonCode.INVALID_SOURCE_PROOF)
+        raise MetadataSourceVerificationError('Enumeration replay failed', established_metadata,
+                                              enumeration, reason=reason) from exc
+    except EnumerationInterpretationCollisionError as exc:raise MetadataCollisionError('Enumeration collision',established_metadata,enumeration) from exc
+    except EnumerationMappingConflictError as exc:raise StatementMappingConflictError('Enumeration mapping conflict',established_metadata,enumeration) from exc
+    enum=verified.interpretation; key=enum.interpretation_key; fingerprint=enum.interpretation_fingerprint
+    if established_metadata is not None:
+        _require(established_metadata.enumeration_key[0]==key[0] and established_metadata.document_size_bytes==enum.size_bytes,'Different established source')
+        if established_metadata.enumeration_key==key and established_metadata.enumeration_fingerprint!=fingerprint:raise MetadataCollisionError('Upstream enumeration fingerprint collision',established_metadata,enum)
+    reason=None;interpretation=None
+    if enum.status is not Status.COMPLETE:status=ExtractionStatus.NOT_ENUMERATED;reason=ReasonCode.UPSTREAM_NONCOMPLETE
+    elif enum.enumerator_version!='enumeration-v2':status=ExtractionStatus.UNSUPPORTED_EXTRACTION_PROFILE;reason=ReasonCode.UNVERIFIED_PROFILE
+    else:
+        try:
+            interpretation=_Resolution(Acquisition(source,enum,config)).report(source,enum)
+            status=ExtractionStatus.EXTRACTED
+        except _Budget as exc:status=ExtractionStatus.RESOURCE_LIMIT;reason=exc.reason
+        except _Profile:status=ExtractionStatus.UNSUPPORTED_EXTRACTION_PROFILE;reason=ReasonCode.UNVERIFIED_PROFILE
+    issues=()
+    if reason:
+        code,severity,stage=_ISSUE_RULES[reason];issues=(MetadataIssue(code,stage,severity,EvidenceScope.REPORT,None,'extraction',(),None,reason),)
+    notes,truncated=_bounded_notes(verified.native_diagnostics, verified.native_log_truncated)
+    run=MetadataRun(source.capture,key,fingerprint,status,interpretation,issues,notes,truncated)
+    if established_metadata is not None:
+        if interpretation is None:raise StatementMappingConflictError('Failed metadata promotion',established_metadata,run)
+        assert_statement_mapping_compatible(established_metadata,interpretation)
+        if established_metadata.snapshot_key==interpretation.snapshot_key:assert_metadata_compatible(established_metadata,interpretation)
+    return run
+
+
+def verify_source_metadata(source: IngestedSource, enumeration: EnumerationInterpretation, candidate: MetadataInterpretation, *, established_enumeration: Optional[EnumerationInterpretation]=None, established_metadata: Optional[MetadataInterpretation]=None) -> MetadataRun:
+    _require(type(candidate) is MetadataInterpretation,'Expected metadata candidate')
+    run=extract_metadata(source,enumeration,config=candidate.config,established_enumeration=established_enumeration,established_metadata=established_metadata)
+    actual=run.interpretation
+    if actual is None or actual.snapshot_key!=candidate.snapshot_key or actual.interpretation_fingerprint!=candidate.interpretation_fingerprint or actual.to_json()!=candidate.to_json():
+        raise MetadataSourceVerificationError('Metadata source replay disagrees with candidate',candidate,run)
+    return run
