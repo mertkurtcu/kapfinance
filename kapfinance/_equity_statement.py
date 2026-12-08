@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from enum import Enum
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from lxml.etree import _Element
 
@@ -206,6 +206,29 @@ def _block(
     return EquityRowBlock(context, start + count, headings)
 
 
+def _span_end(raw: Optional[str], start: int, row_count: int) -> int:
+    """Bound the affected rows even when a span is unusable as a period anchor."""
+    count = _number(raw, 1, row_count)
+    return min(start + count, row_count) if count > 0 else row_count
+
+
+def _overlapped_rows(
+    source: Acquisition, rows: Tuple[_Element, ...], depth: int,
+    contexts: Tuple[StatementContext, ...],
+) -> Set[int]:
+    """Find rows whose physical grid is shifted by a non-period rowspan."""
+    context_cells = {(context.row_ordinal, context.cell_ordinal) for context in contexts}
+    end = depth
+    overlapping = set()
+    for ordinal in range(depth, len(rows)):
+        if ordinal < end:
+            overlapping.add(ordinal)
+        for column, cell in enumerate(rows[ordinal]):
+            if (ordinal, column) not in context_cells:
+                end = max(end, _span_end(source.attr(cell, "rowspan"), ordinal, len(rows)))
+    return overlapping
+
+
 def parse_equity_statement(
     source: IngestedSource, enumeration: EnumerationInterpretation,
     metadata: MetadataInterpretation,
@@ -221,6 +244,7 @@ def parse_equity_statement(
     columns = _dimensions(acquisition, rows[1:depth])
     issues = [] if columns else [LayoutIssue.UNSUPPORTED_HEADER_GRID]
     contexts = presentation.contexts
+    overlapping = _overlapped_rows(acquisition, rows, depth, contexts)
     blocks = []
     bindings: Dict[int, EquityRowBlock] = {}
     block_starts = set()
@@ -229,8 +253,8 @@ def parse_equity_statement(
         boundary = contexts[position + 1].row_ordinal if position + 1 < len(contexts) else len(rows)
         block = _block(acquisition, rows, context, boundary)
         start = context.row_ordinal
-        blocked = start < through
-        through = max(through, start + _number(context.rowspan_raw, 1, len(rows)))
+        blocked = start < through or start in overlapping
+        through = max(through, _span_end(context.rowspan_raw, start, len(rows)))
         if block is None or blocked:
             continue
         blocks.append(block)
@@ -252,7 +276,7 @@ def parse_equity_statement(
             continue
         block = bindings.get(ordinal)
         context = block.context if block else None
-        values = column_bindings[context.row_ordinal] if context else ()
+        values = column_bindings[context.row_ordinal] if context and ordinal not in overlapping else ()
         result = _parse_row(acquisition, row, ordinal, headers, values, layout, None, None, context)
         if result is not None:
             parsed.append(result)

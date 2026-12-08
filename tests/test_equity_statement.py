@@ -145,6 +145,29 @@ def test_overlapping_row_blocks_do_not_produce_period_bindings():
     assert all(cell.context is None for row in result.rows for cell in row.values)
 
 
+@pytest.mark.parametrize("span", ["0", "100"])
+def test_invalid_period_span_cannot_shift_a_later_block_into_a_valid_grid(span):
+    raw = _report(Family.INSURANCE).replace(b'rowspan="6"', f'rowspan="{span}"'.encode(), 1)
+    result = _parse(raw)
+    assert result.issues == (LayoutIssue.UNSUPPORTED_ROW_BLOCK,)
+    assert not result.blocks
+    cells = [cell for row in result.rows for cell in row.values]
+    assert len(cells) == 32 and all(cell.context is None for cell in cells)
+
+
+def test_non_period_rowspan_blocks_only_the_value_rows_it_overlaps():
+    raw = _report(Family.BANKS).replace(
+        b'<td class="taxonomy-footnote-cell">', b'<td rowspan="2" class="taxonomy-footnote-cell">', 1,
+    )
+    result = _parse(raw)
+    first, shifted, following = result.rows[:3]
+    assert first.issue is shifted.issue is LayoutIssue.VALUE_GRID_MISMATCH
+    assert shifted.row_block_context is first.row_block_context
+    assert shifted.values[0].reported_amount == Decimal("-1234567.8900")
+    assert all(cell.context is None and cell.column_dimension is None for cell in shifted.values)
+    assert following.issue is None and following.values[0].column_dimension.source_index == "4"
+
+
 def test_restated_observations_from_separate_captures_keep_their_own_bytes():
     raw = _report(Family.INSURANCE)
     later = raw.replace(b'06.02.2026 10:20:30', b'10.02.2026 10:20:30').replace(
