@@ -47,6 +47,7 @@ class ValueStatus(str, Enum):
 class LayoutIssue(str, Enum):
     UNSUPPORTED_HEADER_GRID = "UNSUPPORTED_HEADER_GRID"
     UNRESOLVED_PERIOD = "UNRESOLVED_PERIOD"
+    UNSUPPORTED_ROW_BLOCK = "UNSUPPORTED_ROW_BLOCK"
     UNSUPPORTED_ROW = "UNSUPPORTED_ROW"
     VALUE_GRID_MISMATCH = "VALUE_GRID_MISMATCH"
     NO_VALUE_CELLS = "NO_VALUE_CELLS"
@@ -60,6 +61,29 @@ class CellEvidence:
     span: SourceSpan
 
 
+
+@dataclass(frozen=True)
+class DimensionHeader:
+    """A physical header and its original structure attributes."""
+
+    evidence: CellEvidence
+    class_raw: Optional[str]
+    parent_raw: Optional[str]
+    column_id_raw: Optional[str]
+    colspan_raw: Optional[str]
+    rowspan_raw: Optional[str]
+    first_col_span_raw: Optional[str]
+
+
+@dataclass(frozen=True)
+class ColumnDimension:
+    """A value-column token and its complete source header path."""
+
+    source_index: str
+    path: Tuple[DimensionHeader, ...]
+    is_subtotal: bool
+
+
 @dataclass(frozen=True)
 class AmountCell:
     """A physical value cell with optional period and dimension evidence."""
@@ -71,6 +95,7 @@ class AmountCell:
     reported_amount: Optional[Decimal]
     status: ValueStatus
     dimension_context: Optional[StatementContext] = None
+    column_dimension: Optional[ColumnDimension] = None
 
 
 @dataclass(frozen=True)
@@ -87,6 +112,7 @@ class StatementRow:
     section_heading: Optional[CellEvidence]
     typed_parent_row_ordinal: Optional[int]
     uses_presentation_units: bool
+    row_block_context: Optional[StatementContext] = None
 
 
 @dataclass(frozen=True)
@@ -113,12 +139,14 @@ class StatementLayout:
     column_qualifiers: Tuple[Qualifier, ...] = ()
     family_name: str = "general-company"
     section_end_labels: Tuple[str, ...] = ()
+    row_block_periods: bool = False
 
 
 @dataclass(frozen=True)
 class _ValueColumn:
     period: StatementContext
     dimension: Optional[StatementContext] = None
+    column_dimension: Optional[ColumnDimension] = None
 
 
 def _cell_evidence(source: Acquisition, cell: _Element) -> CellEvidence:
@@ -152,7 +180,8 @@ def _amount_cell(
         else:
             status, amount = ValueStatus.PRESENT, displayed
     return AmountCell(ordinal, evidence, titles, column.period if column else None,
-                      amount, status, column.dimension if column else None)
+                      amount, status, column.dimension if column else None,
+                      column.column_dimension if column else None)
 
 
 def _unit_spans(source: Acquisition, cell: _Element) -> bool:
@@ -160,9 +189,12 @@ def _unit_spans(source: Acquisition, cell: _Element) -> bool:
             and source.attr(cell, "rowspan") in (None, "1"))
 
 
-def _column_order_agrees(classes: Tuple[str, ...], logical_column: int) -> bool:
+def _column_order_agrees(classes: Tuple[str, ...], logical_column: int, column: _ValueColumn) -> bool:
     """Check the optional one-based source marker against the physical grid."""
     markers = tuple(token for token in classes if token.startswith(_COLUMN_ORDER))
+    dimension = column.column_dimension
+    if dimension is not None:
+        return markers == (f"{_COLUMN_ORDER}{dimension.source_index}",)
     return not markers or markers == (f"{_COLUMN_ORDER}{logical_column}",)
 
 
@@ -247,7 +279,7 @@ def _parse_row(
     source: Acquisition, row: _Element, ordinal: int,
     headers: Tuple[int, ...], columns: Tuple[_ValueColumn, ...],
     layout: StatementLayout, section_heading: Optional[CellEvidence],
-    typed_parent: Optional[int],
+    typed_parent: Optional[int], row_block: Optional[StatementContext] = None,
 ) -> Optional[StatementRow]:
     row_classes = source.classes(row)
     classes = tuple(source.classes(cell) for cell in row)
@@ -267,22 +299,24 @@ def _parse_row(
                          and not any(index < first_value for index in value_positions))
         uses_presentation_units = False
     else:
-        first_value = 3
+        # The leading physical slot is occupied by the spanning period cell
+        # in equity blocks, so only the label and note occur in each row.
+        first_value = 2 if layout.row_block_periods else 3
         supported_row = (
             _row_number(row_classes, layout.role) is not None
             and not {"abstract-row", "new-type-row"}.intersection(row_classes)
             and label is not None and note is not None and len(row) >= first_value
-            and "taxonomy-nondimensional-context-cell" in classes[0]
-            and label is row[1] and note is row[2]
+            and (layout.row_block_periods or "taxonomy-nondimensional-context-cell" in classes[0])
+            and label is row[first_value - 2] and note is row[first_value - 1]
             and not any(index < first_value for index in value_positions)
             and not any(_TYPED_CAPTION in tokens for tokens in classes)
         )
         uses_presentation_units = supported_row and "typed-dimension-row" not in row_classes
-    aligned = (supported_row and headers and ordinal > headers[-1]
+    aligned = (supported_row and columns and headers and ordinal > headers[-1]
                and len(row) == first_value + len(columns)
                and value_positions == tuple(range(first_value, len(row)))
-               and all(_column_order_agrees(classes[index], column)
-                       for column, index in enumerate(value_positions, start=4))
+               and all(_column_order_agrees(classes[index], number, column)
+                       for number, (index, column) in enumerate(zip(value_positions, columns), 4))
                and all(_unit_spans(source, cell) for cell in row))
     issue = None
     if not supported_row:
@@ -298,7 +332,7 @@ def _parse_row(
         _cell_evidence(source, note) if note is not None else None,
         values, issue, section_heading,
         typed_parent if supported_row and first_value == 4 else None,
-        uses_presentation_units,
+        uses_presentation_units, row_block,
     )
 
 
@@ -321,11 +355,11 @@ def _section_heading(
     return current
 
 
-def parse_statement(
+def _statement_source(
     source: IngestedSource, enumeration: EnumerationInterpretation,
     metadata: MetadataInterpretation, layout: StatementLayout,
-) -> GeneralStatement:
-    """Replay upstream proofs and read the selected statement in source order."""
+) -> Tuple[Acquisition, StatementPresentation, Tuple[_Element, ...]]:
+    """Replay upstream proofs and locate the exact statement by byte span."""
     verify_source_metadata(source, enumeration, metadata)
     presentation = next((item for item in metadata.statements if item.role_raw == layout.role), None)
     if presentation is None:
@@ -333,7 +367,15 @@ def parse_statement(
     acquisition = Acquisition(source, enumeration, metadata.config)
     table = next(element for element in acquisition.root.xpath("./body/table")
                  if acquisition.span(element) == presentation.statement_span)
-    rows = tuple(table.xpath("./tbody/tr"))
+    return acquisition, presentation, tuple(table.xpath("./tbody/tr"))
+
+
+def parse_statement(
+    source: IngestedSource, enumeration: EnumerationInterpretation,
+    metadata: MetadataInterpretation, layout: StatementLayout,
+) -> GeneralStatement:
+    """Replay upstream proofs and read the selected statement in source order."""
+    acquisition, presentation, rows = _statement_source(source, enumeration, metadata, layout)
     headers, columns = _column_contexts(acquisition, rows, presentation, layout)
     issues = []
     if not headers:

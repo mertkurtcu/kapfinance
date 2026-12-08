@@ -1,6 +1,30 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2D closed. Phase 2E final integration complete.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2E closed. Phase 2F implemented and validated on the frozen sample.
+
+## Phase 2E closure
+
+Phase 2E was formally accepted and merged through PR #5 at `dc9e8813f38e305e01b57cd575c58855a1bcdc8b`. The merged scope covers the three internal insurance statement parsers. Phase 2F starts from this commit on `feature/phase-2f-equity-dimensions`.
+
+## Phase 2F equity statement validation
+
+All 24 frozen reports matched their original RAR members byte for byte and matched the frozen member SHA-256 records. The independent standard-library HTML reader traced the source header parent tokens, matched every physical value marker and compared labels, notes, byte spans and hashes, exact amounts and blanks, period blocks, header paths, presentation currency, scale and scope. All 48 period blocks matched. There were zero parser mismatches and zero layout issues in the sample.
+
+| Sector | Reports | Matched cells / source cells | Numeric | Blank | Explicit zero |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| General companies | 10 | 19,468 / 19,468 | 14,004 | 5,464 | 12,389 |
+| Banks | 10 | 5,848 / 5,848 | 4,329 | 1,519 | 3,170 |
+| Insurance companies | 4 | 1,664 / 1,664 | 1,536 | 128 | 1,187 |
+
+Reconciliation compared exact reported units within each row block. The checks used opening adjustments, restated opening balances, movement subtotals where the layout supplies them, closing balances, and reported equity attributable to owners plus non-controlling interests. An equation was unavailable when any required operand was blank. Rollforwards used reported restated openings and counted each movement subtotal once.
+
+| Sector | Rollforward exact / differences / unavailable | All equations exact / differences / unavailable |
+| --- | ---: | ---: |
+| General companies | 400 / 0 / 228 | 2,078 / 4 / 1,050 |
+| Banks | 235 / 1 / 108 | 1,193 / 6 / 517 |
+| Insurance companies | 96 / 0 / 8 | 352 / 0 / 88 |
+
+Four general-company ownership splits had offsetting profit and OCI differences within their respective blocks. One comparative bank block had five ownership-split differences with explicit zero attribution operands and a separate total-equity rollforward residual of three reported units. All ten differences were present in the source values. The checks cover the frozen layouts and establish arithmetic within individual blocks. Cross-block, cross-statement and cross-filing measurement-basis comparability, including IAS 29, remains unverified. The 124 focused tests passed.
 
 ## Phase 2D closure
 
