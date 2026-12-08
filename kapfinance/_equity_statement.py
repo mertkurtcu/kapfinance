@@ -13,12 +13,11 @@ from ._general_statement import (
     _parse_row, _statement_source,
 )
 from ._metadata_evidence import Acquisition
-from .enumeration import FAMILIES, EnumerationInterpretation
+from .enumeration import EnumerationInterpretation, _ARCHIVE_EQUITY_ROLES
 from .metadata import SPACE, ContextAxis, MetadataInterpretation, PeriodKind, StatementContext
 from .source import IngestedSource
 
 
-_ROLES = {roles[-1] for roles in FAMILIES.values()}
 _HEADER = "taxonomy-dimensional-header-cell"
 _SUBTOTAL = "taxonomy-dimensional-header-abstract-cell"
 
@@ -234,7 +233,7 @@ def parse_equity_statement(
     metadata: MetadataInterpretation, *, verified_source: Optional[_VerifiedStatementSource] = None,
 ) -> EquityStatement:
     """Read the enumerated sector's equity role using the shared amount reader."""
-    roles = [item.role_raw for item in metadata.statements if item.role_raw in _ROLES]
+    roles = [item.role_raw for item in metadata.statements if item.role_raw in _ARCHIVE_EQUITY_ROLES]
     if len(roles) != 1:
         raise ValueError("Expected one enumerated statement of changes in equity")
     layout = StatementLayout(roles[0], "statement of changes in equity", PeriodKind.DURATION, (),

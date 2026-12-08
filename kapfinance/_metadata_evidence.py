@@ -12,6 +12,7 @@ from lxml import etree
 
 from . import _html_boundary as lexical
 from . import metadata as m
+from .enumeration import _qualified_roles
 
 DATE = r'[0-9]{2}\.[0-9]{2}\.[0-9]{4}'
 PERIOD = re.compile(rf'(Current Period|Previous Period)( 3 Months)? ({DATE})(?: - ({DATE}))?')
@@ -48,6 +49,7 @@ class Pair:
 class Acquisition:
     def __init__(self, source, enumeration, config):
         self.raw, self.digest, self.config = source.raw_bytes, source.document.sha256, config
+        self.qualified_roles = _qualified_roles(enumeration.config)
         self.lex = lexical.scan(self.raw, enumeration.config)
         parser = lexical.restricted_parser()
         self.root = etree.fromstring(self.raw, parser)
@@ -231,7 +233,7 @@ class Acquisition:
                         # exact equal-span position in the event order.
                         view=self.literal(elem,view=True,bounded=False,compact=True);match=PERIOD.fullmatch(view)
                         is_period=bool(match and not (match[2] and not match[4]) and not (col and rb))
-                        is_qual=col and not rb and view in ('TC','FC','Total') and 'taxonomy-dimensional-header-cell' in classes and role in ('banks_role_210011','banks_role_210500')
+                        is_qual=col and not rb and view in ('TC','FC','Total') and 'taxonomy-dimensional-header-cell' in classes and role in self.qualified_roles
                         field='period_context' if is_period else 'column_qualifier' if is_qual else 'unclassified_context'
                         events.append((field,None,None,(ri,ci,m.ContextAxis.COLUMN_HEADER if col else m.ContextAxis.ROW_BLOCK,view,attrs,col and rb)))
                     if not caption and 'abstract-row' in self.classes(row) and 'taxonomy-field-title' in classes:

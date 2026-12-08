@@ -54,7 +54,7 @@ def run(raw, config=EnumerationConfig()):
     return result
 
 
-@pytest.mark.parametrize("family", list(Family), ids=["general", "banks", "insurance"])
+@pytest.mark.parametrize("family", tuple(FAMILIES), ids=["general", "banks", "insurance"])
 @pytest.mark.parametrize("rows,nested", [(1, True), (3, False)], ids=["nested", "variable-rows"])
 def test_all_family_shapes(family, rows, nested):
     raw = markup(family, rows=rows, nested=nested)

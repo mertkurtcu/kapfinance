@@ -17,7 +17,7 @@ from kapfinance._archive_reconciliation import reconcile
 from kapfinance._archive_validation import _MAX_LINE, _members
 from kapfinance._equity_statement import parse_equity_statement
 from kapfinance._general_statement import _VerifiedStatementSource
-from kapfinance.enumeration import Family
+from kapfinance.enumeration import FAMILIES, Family
 
 from test_balance_sheet import _inputs
 from test_banking_balance_sheet import _parse as parse_bank, _report as bank_report, _row as bank_row
@@ -34,7 +34,7 @@ def _witnesses(raw, result):
     return Counter(verify_cells(raw, result, tables[result.presentation.role_raw]))
 
 
-@pytest.mark.parametrize("family", list(Family))
+@pytest.mark.parametrize("family", tuple(FAMILIES))
 def test_equity_witnesses_detect_missing_cells_and_wrong_dimension(family):
     raw = equity_report(family)
     result = parse_equity(raw)

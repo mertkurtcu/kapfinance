@@ -19,6 +19,7 @@ from .capture import CaptureEvent
 from .models import (Evidence, EvidenceKind, ReportMetadata, ResolutionStatus,
                      Scope, SnapshotCollisionError, SourceLocation, assert_snapshot_compatible)
 from .enumeration import (EnumerationInterpretation, FAMILIES, Status, _ARCHIVE_FAMILIES,
+                          _ARCHIVE_QUALIFIED_ROLES, _FINANCE_ROLES, _LEGACY_QUALIFIED_ROLES,
                           verify_source_interpretation)
 from .source import IngestedSource
 
@@ -725,7 +726,7 @@ _rule('office_generator', EvidenceScope.HEAD, Selector.ATTRIBUTE, 'content')
 _rule('statement_role language_marker', EvidenceScope.STATEMENT, Selector.CLASS_TOKEN, '*')
 _rule('presentation_raw_label presentation_raw raw_scope_label raw_scope period_context column_qualifier unclassified_context first_abstract_caption_raw accounting_caption_cue mixed_language_caption identity_or_correction_search_cue',
       EvidenceScope.STATEMENT, Selector.ELEMENT_TEXT)
-ROLE_SEQUENCES = (*FAMILIES.values(), *_ARCHIVE_FAMILIES)
+ROLE_SEQUENCES = (*FAMILIES.values(), *_ARCHIVE_FAMILIES, _FINANCE_ROLES)
 ROLES = frozenset(r for sequence in ROLE_SEQUENCES for r in sequence)
 ALL_FIELDS = REPORT_FIELDS | STATEMENT_FIELDS | CONTEXT_FIELDS | frozenset(_OBSERVATION_RULES) | {'extraction'}
 
@@ -1122,13 +1123,13 @@ class StatementPresentation(_Record):
                 kind_decision = next(d for d in c.decisions if d.field == 'kind')
                 if kind_decision.reason_code is ReasonCode.UNSUPPORTED_LAYOUT:
                     tokens = set(re.split(r'[ \t\r\n\f]+', c.class_raw or ''))
-                    _require(not (self.role_raw in ('banks_role_210011', 'banks_role_210500')
+                    _require(not (self.role_raw in _LEGACY_QUALIFIED_ROLES
                                   and c.axis is ContextAxis.COLUMN_HEADER
                                   and 'taxonomy-dimensional-header-cell' in tokens),
                              'Recognized qualifier has an admissible layout')
             if c.kind is ContextKind.QUALIFIER:
-                _require(self.role_raw in ('banks_role_210011', 'banks_role_210500'),
-                         'Qualifier is outside an approved banking role')
+                _require(self.role_raw in _ARCHIVE_QUALIFIED_ROLES,
+                         'Qualifier is outside an approved dimensional role')
             if c.parent_period_evidence_id is not None:
                 parent = by_id.get(c.parent_period_evidence_id)
                 _require(parent is not None and parent.kind is ContextKind.PERIOD
@@ -1613,7 +1614,7 @@ class _Resolution:
             return (match[1] if match and not match[2] and not match[4]
                     and c.axis is ContextAxis.COLUMN_HEADER
                     and c.observation.evidence.field=='period_context' else None)
-        good_grid=(pair.role in ('banks_role_210011','banks_role_210500') and len(grid)==2 and
+        good_grid=(pair.role in self.a.qualified_roles and len(grid)==2 and
                    tuple(x[0] for x in grid[0])==('3','3','3') and len(grid[1])==7 and grid[1][0][0]=='3' and
                    all(x[0] in (None,'1') for x in grid[1][1:]) and all(x[1] in (None,'1') for row in grid for x in row) and
                    {parent_relation(x) for x in parents}=={'Current Period','Previous Period'} and

@@ -23,6 +23,7 @@ from .source import IngestedSource
 
 
 _ARCHIVE_ADAPTER = "kap-excel-html-single-archive-v1"
+_CELL_ARCHIVE_ADAPTER = "kap-excel-html-single-archive-v2"
 
 
 @dataclass(frozen=True)
@@ -40,7 +41,8 @@ class EnumerationConfig(_Record):
 
     def __post_init__(self):
         super().__post_init__()
-        _require(self.adapter_id in (type(self).adapter_id, _ARCHIVE_ADAPTER), "Unknown adapter")
+        _require(self.adapter_id in (type(self).adapter_id, _ARCHIVE_ADAPTER, _CELL_ARCHIVE_ADAPTER),
+                 "Unknown adapter")
         for name in ("detector_version", "parser_policy"):
             _require(getattr(self, name) == getattr(type(self), name), "Unknown policy")
         for name in ("max_source_bytes", "max_elements", "max_depth", "max_outer_tables",
@@ -108,6 +110,7 @@ class Family(_Token):
     GENERAL = "GENERAL"
     BANKS = "BANKS"
     INSURANCE = "INSURANCE"
+    FINANCE = "FINANCE"
 
 
 FAMILIES = {
@@ -115,17 +118,21 @@ FAMILIES = {
     Family.BANKS: tuple("banks_role_" + x for x in ("210011", "210500", "310017", "420005", "510007", "610003")),
     Family.INSURANCE: tuple("insurance_role_" + x for x in ("210004", "310010", "510004", "610004")),
 }
-_ARCHIVE_FAMILIES = {
-    ("general_role_210015", "general_role_310000", "general_role_420000",
-     "general_role_520003", "general_role_610000"): Family.GENERAL,
-    tuple("par-banks_role_" + suffix for suffix in
-          ("210013", "210501", "310019", "420005", "510009", "610005")): Family.BANKS,
-    tuple("banks_role_" + suffix for suffix in
-          ("210010", "210501", "310016", "420004", "510006", "610002")): Family.BANKS,
-}
+_SPLIT_GENERAL_ROLES = ("general_role_210015", "general_role_310000", "general_role_420000",
+                        "general_role_520003", "general_role_610000")
+_PARTICIPATION_ROLES = tuple("par-banks_role_" + suffix for suffix in
+                             ("210013", "210501", "310019", "420005", "510009", "610005"))
+_ALTERNATE_BANK_ROLES = tuple("banks_role_" + suffix for suffix in
+                              ("210010", "210501", "310016", "420004", "510006", "610002"))
 _FINANCE_ROLES = tuple("finance_role_" + suffix for suffix in
                        ("210014", "210502", "310020", "420005", "510010", "610006"))
+_ARCHIVE_FAMILIES = {_SPLIT_GENERAL_ROLES: Family.GENERAL,
+                     _PARTICIPATION_ROLES: Family.BANKS, _ALTERNATE_BANK_ROLES: Family.BANKS}
 _ARCHIVE_CONFIG = EnumerationConfig(adapter_id=_ARCHIVE_ADAPTER)
+_CELL_ARCHIVE_CONFIG = EnumerationConfig(adapter_id=_CELL_ARCHIVE_ADAPTER)
+_LEGACY_QUALIFIED_ROLES = frozenset(FAMILIES[Family.BANKS][:2])
+_ARCHIVE_QUALIFIED_ROLES = _LEGACY_QUALIFIED_ROLES.union(
+    _PARTICIPATION_ROLES[:2], _ALTERNATE_BANK_ROLES[:2], _FINANCE_ROLES[:2])
 _ARCHIVE_EQUITY_ROLES = frozenset(sequence[-1] for sequence in (
     *FAMILIES.values(), *_ARCHIVE_FAMILIES, _FINANCE_ROLES,
 ))
@@ -136,9 +143,16 @@ _ROLE_LIKE = re.compile(r"(?:tbl_|_role_)")
 
 
 def _role_family(roles: Tuple[str, ...], config: EnumerationConfig) -> Optional[Family]:
-    if config.adapter_id == _ARCHIVE_ADAPTER and roles in _ARCHIVE_FAMILIES:
+    if config.adapter_id == _CELL_ARCHIVE_ADAPTER and roles == _FINANCE_ROLES:
+        return Family.FINANCE
+    if config.adapter_id in (_ARCHIVE_ADAPTER, _CELL_ARCHIVE_ADAPTER) and roles in _ARCHIVE_FAMILIES:
         return _ARCHIVE_FAMILIES[roles]
     return next((family for family, sequence in FAMILIES.items() if sequence == roles), None)
+
+
+def _qualified_roles(config: EnumerationConfig) -> frozenset:
+    """Keep the historical metadata interpretation of earlier archive adapters."""
+    return _ARCHIVE_QUALIFIED_ROLES if config.adapter_id == _CELL_ARCHIVE_ADAPTER else _LEGACY_QUALIFIED_ROLES
 
 
 class IssueCode(_Token):
@@ -517,7 +531,7 @@ def _equity_header_continuation(rows, role: str) -> bool:
 
 
 def _structure(raw, lex, elems, indexes, config):
-    archive_profile = config.adapter_id == _ARCHIVE_ADAPTER
+    archive_profile = config.adapter_id in (_ARCHIVE_ADAPTER, _CELL_ARCHIVE_ADAPTER)
     role_pattern = _ARCHIVE_ROLE if archive_profile else _ROLE
     root = elems[0]
     head, body = root.find("head"), root.find("body")
@@ -622,7 +636,7 @@ def _structure(raw, lex, elems, indexes, config):
                 _fail("AMBIGUOUS", "UNASSIGNED_REPORT_REGION", "NESTED_TABLE", span=(node.start,node.end))
         if _classes(elem) & {"financial-table", "financial-header-table"} and elem not in outer_set:
             _fail("AMBIGUOUS", "COMPETING_REPORT_ANCHOR", "NESTED_FINANCIAL_CONTAINER")
-    if archive_profile and tuple(roles) == _FINANCE_ROLES:
+    if config.adapter_id == _ARCHIVE_ADAPTER and tuple(roles) == _FINANCE_ROLES:
         _fail("UNSUPPORTED", "UNSUPPORTED_TEMPLATE", "FINANCE_ROLE_SEQUENCE")
     family = _role_family(tuple(roles), config)
     if family is None:

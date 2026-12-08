@@ -8,7 +8,7 @@ import re
 from typing import Dict, Iterator, List, Optional, Tuple
 
 from ._general_statement import AmountCell, CellEvidence, GeneralStatement, ValueStatus
-from .enumeration import EvidenceKind, EnumerationInterpretation
+from .enumeration import EvidenceKind, EnumerationInterpretation, _ARCHIVE_EQUITY_ROLES, _ARCHIVE_QUALIFIED_ROLES
 from .metadata import ContextKind, MetadataObservation, SourceSpan, SPACE, StatementContext
 
 
@@ -155,7 +155,7 @@ def _binding_matches(raw: bytes, result: GeneralStatement, cell: AmountCell,
     if context is None or context.kind is not ContextKind.PERIOD or contexts.get(context.evidence_id) != context:
         return False
     role = result.presentation.role_raw
-    if role.endswith(("_610000", "_610003", "_610004")):
+    if role in _ARCHIVE_EQUITY_ROLES:
         anchor = rows[context.row_ordinal].children[context.cell_ordinal]
         rowspan = anchor.attrs.get("rowspan", "")
         return (rowspan.isascii() and rowspan.isdigit()
@@ -166,7 +166,7 @@ def _binding_matches(raw: bytes, result: GeneralStatement, cell: AmountCell,
     if marker is not None and marker != str(value_index + 4):
         return False
     dimension = cell.dimension_context
-    if role in ("banks_role_210011", "banks_role_210500"):
+    if role in _ARCHIVE_QUALIFIED_ROLES:
         qualifiers = [item for item in contexts.values() if item.kind is ContextKind.QUALIFIER]
         return (value_index < len(qualifiers) and dimension == qualifiers[value_index]
                 and dimension.parent_period_evidence_id == context.evidence_id
@@ -309,5 +309,7 @@ def verify_cells(raw: bytes, result: GeneralStatement, witness: StatementWitness
                     yield "cells", "explicit_zero"
             elif discrepancy:
                 yield "source_discrepancy", "display_title_disagreement"
+            elif not text.strip(SPACE) and any(_TITLE.fullmatch(title) for title in titles):
+                yield "unsupported_layout", "title_without_display"
             else:
                 yield "unsupported_layout", "value_" + status.value.lower()

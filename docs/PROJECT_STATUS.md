@@ -39,6 +39,21 @@ The targeted rerun recovered 27 of the 31 report enumerations and metadata snaps
 
 The three originally flagged reports contained nine conflicts in general-company income, five in insurance income and two in general-company equity. All 16 had numeric display and title values with the same sign and different magnitudes. The values did not match the tested powers-of-1,000 scaling or direct rounding and truncation comparisons at the visible precision. The source bytes establish both literals. The reported amount stays missing for each conflict.
 
+### Phase 2G statement parser follow-up
+
+| Sector or layout | Roles admitted | Statements covered |
+| --- | --- | ---: |
+| General companies with split statements | Profit or loss and other comprehensive income | 40 (20 per role) |
+| Participation banks | Balance sheet, off-balance sheet, profit or loss, other comprehensive income, cash flow and changes in equity | 12 (2 per role) |
+| Alternate banking | Balance sheet, off-balance sheet, profit or loss, other comprehensive income, cash flow and changes in equity | 6 (1 per role) |
+| Finance companies | Balance sheet, off-balance sheet, profit or loss, other comprehensive income, cash flow and changes in equity | 24 (4 per role) |
+
+The targeted rerun covered 27 affected reports. All 27 passed source identity, enumeration and metadata verification, and 26 completed extraction for every statement. Existing period-column, TC/FC/Total grid, and equity row-block checks were applied to the original role tokens. All 142 statements had an admitted parser. The independent reader matched source evidence and bindings for 64,460 cells with zero parser mismatches. Extraction verified 141 statements.
+
+The one unresolved balance sheet contains four whitespace-only displays, each with a zero-valued title on an empty nested element. The parser preserves the display whitespace and title evidence separately and leaves each amount missing. These cells do not count as explicit financial zeros.
+
+Together with earlier targeted results, the pilot covers enumeration and metadata for 100 of 100 reports and parsing for 478 of 478 statements. Extraction verified every statement in 96 reports, with 474 statements verified in total. All pilot layouts have admitted parsers. The remaining four statements contain the previously recorded 16 display/title conflicts or four title-only cells. The new archive adapter version preserves the historical replay rules and original report and statement mappings. The 88 focused tests passed. The scope remains the selected pilot and its verified layouts.
+
 ## Phase 2E closure
 
 Phase 2E was formally accepted and merged through PR #5 at `dc9e8813f38e305e01b57cd575c58855a1bcdc8b`. The merged scope covers the three internal insurance statement parsers. Phase 2F starts from this commit on `feature/phase-2f-equity-dimensions`.
