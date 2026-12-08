@@ -1,6 +1,36 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2C closed. Phase 2D final integration candidate.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2D closed. Phase 2E final integration complete.
+
+## Phase 2D closure
+
+Phase 2D was formally accepted and merged through PR #4. The accepted `main` HEAD is `996b34a48c00ada83701944bde48252ebe630f74`. The merged scope covers the five internal banking statement parsers. See the [Phase 2D final integration record](#phase-2d-final-integration) for the validation results. Phase 2E starts from that commit on `feature/phase-2e-insurance-parser`.
+
+## Phase 2E insurance statement validation
+
+The internal insurance parsers reuse the shared source replay, cell evidence and statement presentation records. The balance sheet binds two instant columns. The income statement preserves the technical and nontechnical headings and binds two cumulative columns with two additional columns where the source explicitly labels three-month periods. The cash flow statement binds two duration columns and preserves the operating, investing and financing headings and the separate exchange-rate effect. Equity statements are scheduled for Phase 2F.
+
+All four frozen reports matched their original archive members byte for byte. The independent standard-library HTML reader verified original labels, section captions, footnotes, value text and titles, row and cell byte spans and hashes, exact amounts and blanks, reporting contexts, and statement currency, scale and scope. The 12 statements had zero cell mismatches and zero layout issues. All used TRY units. For each role, two statements were consolidated and two were unconsolidated.
+
+| Statement | Cells matched | Numeric | Blank | Reporting contexts |
+| --- | ---: | ---: | ---: | --- |
+| Balance sheet | 2,136 of 2,136 | 2,131 | 5 | 2,136 instant cells |
+| Income statement | 1,608 of 1,608 | 1,606 | 2 | 1,072 cumulative and 536 three-month cells |
+| Cash flow statement | 256 of 256 | 256 | 0 | 256 cumulative cells |
+
+| Within-column reconciliation in reported units | Exact | Unavailable | Failed |
+| --- | ---: | ---: | ---: |
+| Balance-sheet identity and subtotal checks | 24 | 0 | 0 |
+| Technical balances and carry-forwards, pretax result, tax bridge and profit attribution | 118 | 2 | 0 |
+| Cash flow subtotals, net change including exchange effects and opening-to-closing cash bridge | 48 | 0 | 0 |
+
+The two unavailable profit-attribution checks had blank operands. Among 16 opening and closing cash candidates across the balance sheet and cash flow statement, six lacked a matching balance-sheet date. The other ten lacked affirmative evidence of a common measurement basis. No cross-statement amount comparisons were executed. Results cover the frozen 2025 Q4 and 2026 Q3 insurance layouts. Other insurance templates and cross-statement measurement-basis comparability remain unverified. All 44 focused insurance, general-company and banking statement tests passed.
+
+## Phase 2E final integration
+
+The review covered all three insurance entry points and the shared source replay, header and row alignment, reporting context links, amount and title parsing, missing values, section boundaries, and statement currency, scale and scope. It found no material correctness defects requiring code changes. The four-report validation and its reconciliation limits are recorded above. The integration review used synthetic regression fixtures. Equity statements remain scheduled for Phase 2F.
+
+Windows CPython 3.14.0 with lxml 6.1.1, libxml2 2.11.9 and SQLite 3.50.4 passed **1,214 source tests** and **1,214 tests against the non-editable wheel** outside the checkout. Each suite ran once. Both dependency checks passed. The wheel built offline from the code at `07383bba0bae5f0e902295654af37ff3a6df2ff8` with SHA-256 `a3ab31c11d022d8203ba5429e035b425a5cf926e312accafd14bfb5e71f62e45`. Verification was local to that Windows environment.
 
 ## Phase 2C closure and Phase 2D banking balance sheet
 
