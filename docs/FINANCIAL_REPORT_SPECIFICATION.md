@@ -73,13 +73,19 @@ The internal `parse_balance_sheet` entry point takes an ingested source and its 
 
 The supported grid has one header row with a three-column stub and two unit-width column-context cells. Account rows have a nondimensional stub, label, footnote and two unit-width value cells. A physical value gets a context only when the row aligns with that grid. Context links retain the original header and metadata decisions, including unresolved dates. Unsupported layouts and missing physical cells produce issues. A physical blank receives its own value status.
 
-The parser constructs exact `Decimal` amounts from the export's dot grouping and decimal commas. It preserves title evidence and withholds amounts for display/title disagreement or unsupported spellings. Amounts stay in reported units. Currency, scale and scope come from the verified statement presentation and can be unresolved. Synthetic tests cover catalog replay and historical captures. The [Phase 2C validation results](PROJECT_STATUS.md#phase-2b-closure-and-phase-2c-start) cover the 10 frozen general-company reports. Persistent value snapshots, complex grids, taxonomy mapping and other statement roles remain future work.
+The parser constructs exact `Decimal` amounts from the export's dot grouping and decimal commas. It preserves title evidence and withholds amounts for display/title disagreement or unsupported spellings. Amounts stay in reported units. Currency, scale and scope come from the verified statement presentation and can be unresolved. Synthetic tests cover catalog replay and historical captures. The [Phase 2C validation results](PROJECT_STATUS.md#phase-2b-closure-and-phase-2c-start) cover the 10 frozen general-company reports. Persistent value snapshots, complex grids and taxonomy mapping remain future work.
 
 ### Phase 2C income statement and other comprehensive income
 
 The internal `parse_income_statement` entry point reads `general_role_310003` using the same source replay, cell evidence, numeric parsing and grid checks as the balance-sheet parser. It preserves the combined role and links rows to their observed profit or loss or other comprehensive income heading. It accepts the two- and four-column grids. Each value retains the explicit start and end dates, current or previous relation, and any source `3 Months` heading. The unqualified current and comparative columns retain their reported cumulative dates, including in Q1. Quarterly derivation and IAS 29 measurement-basis comparisons are outside this increment.
 
 The supported typed per-share rows retain the original nested caption, exact decimal display, and evidenced link to the preceding typed account row. Their denomination and scale remain unresolved. Ordinary monetary rows use the statement's observed presentation currency and scale. See [income statement validation](PROJECT_STATUS.md#phase-2c-income-statement-validation) for coverage and within-column reconciliation.
+
+### Phase 2C indirect cash flow statement
+
+The internal `parse_cash_flow_statement` entry point reads `general_role_520003` using the shared proof replay, two-column grid and decimal parsing. It preserves the reported cumulative start and end dates for both periods, signed amounts in the statement's presentation units, and the original labels and evidence for exchange-rate and inflation effects. Blank effect cells remain missing. Quarterly derivation and cross-period measurement-basis comparisons are outside this increment.
+
+Cash flow reconciliation uses exact reported operands from the same column and skips an equation when an operand is blank. The [cash flow validation record](PROJECT_STATUS.md#phase-2c-cash-flow-validation) states which effects were reported and which equations could be evaluated.
 
 ## 6. Filing versions, scope, inflation and restatements
 

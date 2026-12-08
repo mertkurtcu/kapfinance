@@ -18,6 +18,18 @@ All 10 original archive members matched the frozen bytes. An independent standar
 
 Across the 30 reporting contexts, 210 applicable equations balanced exactly in reported units. Checks covered commercial gross profit, continuing-operations profit after tax, current plus deferred tax, profit attribution, the two OCI components, total comprehensive income, and comprehensive income attribution. The 30 continuing-plus-discontinued profit checks were unavailable because the discontinued-operations cells were blank. The checks compared values within each source column. Typed per-share denomination and scale, cross-period IAS 29 comparability, and other layouts remain unverified.
 
+## Phase 2C cash flow validation
+
+All 10 original archive members matched the frozen bytes. An independent standard-library HTML reader verified 4,160 of 4,160 indirect cash flow cells (416 per report), with zero mismatches and zero unsupported layouts. The comparison covered exact amounts and signs, labels and evidence spans, notes, cumulative dates, current and comparative contexts, and presentation currency and scale. The sample contained 1,269 numeric values, including 561 negatives and 96 zeros, and 2,891 blanks. It contained 2,080 current and 2,080 comparative cells. Two statements used TRY units, four used thousands of TRY, and four used millions of TRY.
+
+| Within-column reconciliation | Exact | Unavailable |
+| --- | ---: | --- |
+| Operating, investing and financing cash flows plus separate inflation effect equal the pre-FX change | 0 | 20 with blank separate inflation effect |
+| Pre-FX change plus exchange-rate effect equals reported net change | 16 | 4 with blank exchange-rate effect |
+| Opening cash plus reported net change plus cash inflation effect equals closing cash | 4 | 16 with blank cash inflation effect |
+
+All 20 complete checks balanced exactly in reported units. Blank operands remained missing. The results cover the frozen two-column indirect layout and within-column arithmetic. Cross-period IAS 29 comparability remains unverified.
+
 ## Phase 2B.3B closure and Phase 2B.4 status
 
 Management formally accepted Phase 2B.3B on 7 December 2026 at `2dcd8011608257538843588342806e27037b0035`, with 1,138 source tests, 1,138 installed-wheel tests, and 24/24 CI jobs passing. This closes the earlier candidate verification and approval gates.
