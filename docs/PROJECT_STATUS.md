@@ -12,6 +12,12 @@ The Phase 2C balance-sheet check matched all 10 frozen general-company archive m
 
 For each of the 20 reporting contexts, four equations balanced exactly in reported units: assets equaled reported liabilities and equity, liabilities plus equity equaled assets, and the current and non-current subtotals summed to the reported totals for both assets and liabilities. This validation covers the frozen sample and its two-column general-company balance-sheet layout.
 
+## Phase 2C income statement validation
+
+All 10 original archive members matched the frozen bytes. An independent standard-library HTML reader verified 4,290 of 4,290 income and other comprehensive income cells, including 4,260 regular cells and 30 typed per-share cells. Coverage included 2,860 cumulative and 1,430 explicitly labeled three-month cells, with 2,145 current and 2,145 comparative cells. There were 1,396 numeric values, including 489 negatives and 232 zeros, and 2,894 blanks. The comparison covered original labels and byte ranges, typed captions, amounts and signs, reporting dates, presentation currency and scale. It found zero mismatches and zero unsupported layouts in the sample.
+
+Across the 30 reporting contexts, 210 applicable equations balanced exactly in reported units. Checks covered commercial gross profit, continuing-operations profit after tax, current plus deferred tax, profit attribution, the two OCI components, total comprehensive income, and comprehensive income attribution. The 30 continuing-plus-discontinued profit checks were unavailable because the discontinued-operations cells were blank. The checks compared values within each source column. Typed per-share denomination and scale, cross-period IAS 29 comparability, and other layouts remain unverified.
+
 ## Phase 2B.3B closure and Phase 2B.4 status
 
 Management formally accepted Phase 2B.3B on 7 December 2026 at `2dcd8011608257538843588342806e27037b0035`, with 1,138 source tests, 1,138 installed-wheel tests, and 24/24 CI jobs passing. This closes the earlier candidate verification and approval gates.

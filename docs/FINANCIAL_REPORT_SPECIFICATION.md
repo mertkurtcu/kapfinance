@@ -75,6 +75,12 @@ The supported grid has one header row with a three-column stub and two unit-widt
 
 The parser constructs exact `Decimal` amounts from the export's dot grouping and decimal commas. It preserves title evidence and withholds amounts for display/title disagreement or unsupported spellings. Amounts stay in reported units. Currency, scale and scope come from the verified statement presentation and can be unresolved. Synthetic tests cover catalog replay and historical captures. The [Phase 2C validation results](PROJECT_STATUS.md#phase-2b-closure-and-phase-2c-start) cover the 10 frozen general-company reports. Persistent value snapshots, complex grids, taxonomy mapping and other statement roles remain future work.
 
+### Phase 2C income statement and other comprehensive income
+
+The internal `parse_income_statement` entry point reads `general_role_310003` using the same source replay, cell evidence, numeric parsing and grid checks as the balance-sheet parser. It preserves the combined role and links rows to their observed profit or loss or other comprehensive income heading. It accepts the two- and four-column grids. Each value retains the explicit start and end dates, current or previous relation, and any source `3 Months` heading. The unqualified current and comparative columns retain their reported cumulative dates, including in Q1. Quarterly derivation and IAS 29 measurement-basis comparisons are outside this increment.
+
+The supported typed per-share rows retain the original nested caption, exact decimal display, and evidenced link to the preceding typed account row. Their denomination and scale remain unresolved. Ordinary monetary rows use the statement's observed presentation currency and scale. See [income statement validation](PROJECT_STATUS.md#phase-2c-income-statement-validation) for coverage and within-column reconciliation.
+
 ## 6. Filing versions, scope, inflation and restatements
 
 Examples: AKBNK 1688323 consolidated and 1688326 unconsolidated; AGESA 1687702 unconsolidated and 1687704 consolidated; ADB-ADBNK 1700868 unconsolidated and 1700870 consolidated. All respective pairs are 2026 Q3. Do not label either as duplicate or choose first. A1CAP-ACP 1298196 was unconsolidated in 2024 Q1; 1690050 is consolidated in 2026 Q3. Historical scope is not a company-level constant.

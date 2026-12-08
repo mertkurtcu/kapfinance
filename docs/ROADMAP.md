@@ -6,7 +6,7 @@ Updated 8 December 2026.
 
 Phase 2B is complete and merged through PR #2 at accepted main HEAD `ba69d37bba76f215f0ba0ac689fb1a2514142b9f`. See [project status](PROJECT_STATUS.md#phase-2b-closure-and-phase-2c-start) for the closure record.
 
-Phase 2C begins with a source-backed parser for the general-company balance sheet and focused synthetic regressions. The supported layout passed cell-by-cell validation on the 10 frozen general-company reports. The next parser increment covers another general-company statement role.
+Phase 2C has source-backed parsers for the general-company balance sheet and combined income and other comprehensive income statement. Their supported layouts passed cell-by-cell validation on the 10 frozen general-company reports. The next general-company parser increment covers cash flow.
 
 ## Historical accelerated Phase 2B plan
 
