@@ -175,6 +175,21 @@ def test_duplicate_context_literals_preserve_independent_column_evidence():
     assert (first.reported_amount, second.reported_amount) == (Decimal(1), Decimal(2))
 
 
+@pytest.mark.parametrize("order, aligned", [((4, 5), True), ((5, 4), False), ((4, 4), False)])
+def test_column_order_markers_must_agree_with_physical_period_slots(order, aligned):
+    cells = tuple(_value(str(amount)).replace("taxonomy-context-value",
+                                               f"taxonomy-context-value col-order-class-{marker}")
+                  for amount, marker in zip((11, 22), order))
+    row, = _parse(_report(_row(*cells))).rows
+    assert [cell.reported_amount for cell in row.values] == [Decimal(11), Decimal(22)]
+    if aligned:
+        assert row.issue is None
+        assert [cell.context.relation for cell in row.values] == [PeriodRelation.CURRENT, PeriodRelation.PREVIOUS]
+    else:
+        assert row.issue is LayoutIssue.VALUE_GRID_MISMATCH
+        assert all(cell.context is None for cell in row.values)
+
+
 def test_export_header_stub_with_explicit_unit_rowspan():
     raw = _report(_row(_value('<div title="-1234">-1.234</div>'), _value()))
     raw = raw.replace(b'<td colspan="3" class="taxonomy-field-title">',

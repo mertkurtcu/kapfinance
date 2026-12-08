@@ -73,6 +73,8 @@ The internal `parse_balance_sheet` entry point takes an ingested source and its 
 
 The supported grid has one header row with a three-column stub and two unit-width column-context cells. Account rows have a nondimensional stub, label, footnote and two unit-width value cells. A physical value gets a context only when the row aligns with that grid. Context links retain the original header and metadata decisions, including unresolved dates. Unsupported layouts and missing physical cells produce issues. A physical blank receives its own value status.
 
+The shared parser checks any explicit value-cell column-order marker against its physical slot. A conflict records a grid mismatch and preserves the row's values and source evidence with the period associations unresolved.
+
 The parser constructs exact `Decimal` amounts from the export's dot grouping and decimal commas. It preserves title evidence and withholds amounts for display/title disagreement or unsupported spellings. Amounts stay in reported units. Currency, scale and scope come from the verified statement presentation and can be unresolved. Synthetic tests cover catalog replay and historical captures. The [Phase 2C validation results](PROJECT_STATUS.md#phase-2b-closure-and-phase-2c-start) cover the 10 frozen general-company reports. Persistent value snapshots, complex grids and taxonomy mapping remain future work.
 
 ### Phase 2C income statement and other comprehensive income
@@ -86,6 +88,12 @@ The supported typed per-share rows retain the original nested caption, exact dec
 The internal `parse_cash_flow_statement` entry point reads `general_role_520003` using the shared proof replay, two-column grid and decimal parsing. It preserves the reported cumulative start and end dates for both periods, signed amounts in the statement's presentation units, and the original labels and evidence for exchange-rate and inflation effects. Blank effect cells remain missing. Quarterly derivation and cross-period measurement-basis comparisons are outside this increment.
 
 Cash flow reconciliation uses exact reported operands from the same column and skips an equation when an operand is blank. The [cash flow validation record](PROJECT_STATUS.md#phase-2c-cash-flow-validation) states which effects were reported and which equations could be evaluated.
+
+### Phase 2C cross-statement reconciliation
+
+Candidate pairs use values from the same captured filing and require matching statement scope, currency, monetary scale, and compatible dates and periods. Income and cash flow profit comparisons require identical duration boundaries and current or comparative relation. Cash flow closing balances require a balance-sheet instant at the period end. Opening balances require a balance-sheet instant immediately before the duration start. A comparison also requires source evidence that both measurements use a common basis. Caption cues, shared filing identity and matching monetary units alone leave that basis unresolved.
+
+Missing or incompatible contexts, blank operands and unestablished measurement bases make a check unavailable. A reconciliation failure requires a mismatch between comparable reported values. The [integration record](PROJECT_STATUS.md#phase-2c-final-integration) reports the candidate screening outcomes separately from the earlier within-statement checks.
 
 ## 6. Filing versions, scope, inflation and restatements
 

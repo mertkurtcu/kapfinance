@@ -1,6 +1,6 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2B closed. Phase 2C initial parser in development.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2B closed. Phase 2C final integration candidate.
 
 ## Phase 2B closure and Phase 2C start
 
@@ -29,6 +29,25 @@ All 10 original archive members matched the frozen bytes. An independent standar
 | Opening cash plus reported net change plus cash inflation effect equals closing cash | 4 | 16 with blank cash inflation effect |
 
 All 20 complete checks balanced exactly in reported units. Blank operands remained missing. The results cover the frozen two-column indirect layout and within-column arithmetic. Cross-period IAS 29 comparability remains unverified.
+
+## Phase 2C final integration
+
+The parser review reproduced a period-binding defect when explicit column-order markers were swapped or duplicated. The shared parser now records the grid conflict, keeps the source values and leaves the period associations unresolved. The final sample check found compatible explicit markers on all 14,200 previously verified ordinary financial cells. The 30 typed per-share cells retained their supported layout. The 30 parsed statements had zero layout issues.
+
+Cross-statement screening used the 10 byte-verified frozen general-company reports. Each row below accounts for 20 candidates across current and comparative columns. Measurement-basis decisions carried caption evidence only, so the screened matches supplied no basis for cross-statement amount comparisons.
+
+| Cross-statement candidate | Common basis unestablished | Blank operand | No matching reporting context |
+| --- | ---: | ---: | ---: |
+| Total profit | 20 | 0 | 0 |
+| Continuing-operations profit | 12 | 8 | 0 |
+| Discontinued-operations profit | 0 | 20 | 0 |
+| Closing cash and cash equivalents | 13 | 0 | 7 |
+| Opening cash and cash equivalents | 10 | 0 | 10 |
+| Total | 55 | 28 | 17 |
+
+All 100 candidates were unavailable. Zero comparisons were executed and zero failures were observed. Context-compatible candidates had matching statement scope, currency and monetary scale. These are cross-statement screening results. Earlier within-statement reconciliation results remain recorded above.
+
+Windows CPython 3.14.0 with lxml 6.1.1, libxml2 2.11.9 and SQLite 3.50.4 passed all 1,193 source tests and all 1,193 tests against the non-editable wheel outside the checkout. The wheel was built offline and installed in a separate environment using the locally available pinned dependencies. Both dependency checks passed. Wheel SHA-256 is `9d6dee5ccd5d8139bbc648a80f77e79be53766e61ba391818a23b1cff0f0a481`. The draft pull request is the review gate for Phase 2C.
 
 ## Phase 2B.3B closure and Phase 2B.4 status
 

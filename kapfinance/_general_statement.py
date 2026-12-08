@@ -28,6 +28,7 @@ _VALUE = "taxonomy-context-value"
 _LABEL = "taxonomy-field-title"
 _NOTE = "taxonomy-footnote-cell"
 _TYPED_CAPTION = "typed-dimension-field-caption"
+_COLUMN_ORDER = "col-order-class-"
 _DISPLAY_AMOUNT = re.compile(r"-?(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)(?:,[0-9]+)?")
 _TITLE_AMOUNT = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
 
@@ -145,6 +146,12 @@ def _unit_spans(source: Acquisition, cell: _Element) -> bool:
             and source.attr(cell, "rowspan") in (None, "1"))
 
 
+def _column_order_agrees(classes: Tuple[str, ...], logical_column: int) -> bool:
+    """Check the optional one-based source marker against the physical grid."""
+    markers = tuple(token for token in classes if token.startswith(_COLUMN_ORDER))
+    return not markers or markers == (f"{_COLUMN_ORDER}{logical_column}",)
+
+
 def _column_contexts(
     source: Acquisition, rows: Tuple[_Element, ...], presentation: StatementPresentation,
     column_counts: Tuple[int, ...],
@@ -240,6 +247,8 @@ def _parse_row(
     aligned = (supported_row and header is not None and ordinal > header
                and len(row) == first_value + len(contexts)
                and value_positions == tuple(range(first_value, len(row)))
+               and all(_column_order_agrees(classes[index], column)
+                       for column, index in enumerate(value_positions, start=4))
                and all(_unit_spans(source, cell) for cell in row))
     issue = None
     if not supported_row:
