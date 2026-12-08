@@ -45,7 +45,7 @@ def test_initialize_reopen_and_replay_exact_source(tmp_path, raw):
     assert reopened.store_source(source) is False
     assert _counts(path) == (1, 1)
     with closing(sqlite3.connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (1,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (3,)
         assert connection.execute("SELECT typeof(raw_bytes), raw_bytes FROM source_documents"
                                   ).fetchone() == ("blob", raw)
         assert connection.execute("SELECT capture_json FROM source_captures"
@@ -81,7 +81,10 @@ def test_conflicting_retry_preserves_committed_source(tmp_path, change):
     catalog.store_source(source)
     with pytest.raises(CaptureCollisionError):
         catalog.store_source(conflict)
+    with pytest.raises(CaptureCollisionError):
+        catalog.store_source(conflict)
     assert catalog.get_source(capture_id) == source
+    assert SQLiteSourceCatalog(path).get_source_conflicts(capture_id) == (conflict,)
     assert _counts(path) == (1, 1)
 
 
@@ -175,13 +178,13 @@ def test_refuses_unknown_schema_without_modifying_database(tmp_path):
     path = tmp_path / "catalog.sqlite"
     catalog = SQLiteSourceCatalog(path)
     with closing(sqlite3.connect(path)) as connection, connection:
-        connection.execute("PRAGMA user_version = 2")
-    with pytest.raises(CatalogSchemaError, match="schema 2"):
+        connection.execute("PRAGMA user_version = 4")
+    with pytest.raises(CatalogSchemaError, match="schema 4"):
         SQLiteSourceCatalog(path)
-    with pytest.raises(CatalogSchemaError, match="schema 2"):
+    with pytest.raises(CatalogSchemaError, match="schema 4"):
         catalog.get_source(uuid4())
     with closing(sqlite3.connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (2,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (4,)
 
 
 def test_refuses_unrelated_unversioned_database(tmp_path):

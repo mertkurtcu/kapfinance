@@ -8,7 +8,11 @@ Management formally accepted Phase 2B.3B on 7 December 2026 at `2dcd801160825753
 
 The accelerated plan authorizes Phase 2B.4 and selects SQLite with internal BLOB storage as the conditional production backend. Extended comparative research has ended. The first increment adds schema v1 and internal source persistence. It stores exact bytes once per SHA-256, preserves independent immutable capture records, commits each source and capture atomically, and rejects conflicting retries. Reads revalidate record identities and stored bytes.
 
-The next increment is transactional persistence for source-verified enumeration and metadata, with durable mapping and snapshot conflict handling. Schema migration, the public catalog API, and archive-wide validation are outside the first increment.
+The second increment upgrades existing catalogs to schema v2 in one transaction. Enumeration and metadata each have a separate write transaction. They replay the exact stored source, validate upstream dependencies, preserve versioned mappings and stage-scoped execution IDs, and retain rejected payloads separately from accepted records. Repeated identical rejections reuse the existing evidence. Failed metadata runs can be retained when their configuration and failure outcome replay.
+
+The 04C integration extends the same catalog to schema v3. It imports complete portable v1 documents against independently supplied manifest digests and retains the exact manifest, member, source bytes, and original operational identities. Native admission requires matching-profile replay. Trusted portable admissions preserve their recorded historical profile and report `PROFILE_UNAVAILABLE` when local replay cannot reproduce it. Source, interpretation, and portable group conflicts retain evidence separately from accepted records.
+
+The internal catalog can create a verified SQLite backup at a new path. Restore by opening the completed backup with the applicable manifest digests. Local schema v1 and v2 databases upgrade transactionally. The alternate 04C database layout is unsupported for direct migration, with portable v1 as the import path. The next acceptance checks are genuine cross-profile private export verification and installed-wheel checks across supported runtimes. The public API and archive-wide validation remain separate work.
 
 ## Historical status
 

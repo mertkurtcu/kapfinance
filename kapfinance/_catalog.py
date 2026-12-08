@@ -1,18 +1,20 @@
 """Internal SQLite persistence for exact source bytes and immutable captures."""
 
 from contextlib import closing, contextmanager
+from hashlib import sha256
 import json
 from pathlib import Path
 import sqlite3
-from typing import Iterator, Optional, Union
+from typing import Iterator, Optional, Tuple, Union
 from uuid import UUID
 
-from .capture import CaptureEvent, _validate_capture_id
+from ._catalog_schema import add_interpretation_schema, add_provenance_schema, make_immutable
+from .capture import CaptureCollisionError, CaptureEvent, _validate_capture_id
 from .models import SourceDocument
 from .source import IngestedSource, assert_source_compatible
 
 _APPLICATION_ID = 0x4B415046  # KAPF
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 3
 
 
 class CatalogError(RuntimeError):
@@ -31,7 +33,7 @@ class DocumentCollisionError(CatalogIntegrityError):
     """Different byte payloads claim the same document digest."""
 
 
-def _create_schema(connection: sqlite3.Connection) -> None:
+def _create_source_schema(connection: sqlite3.Connection) -> None:
     connection.execute("""
         CREATE TABLE source_documents (
             sha256 TEXT NOT NULL PRIMARY KEY,
@@ -47,21 +49,9 @@ def _create_schema(connection: sqlite3.Connection) -> None:
         )
     """)
     for table, key in (("source_documents", "sha256"), ("source_captures", "capture_id")):
-        for operation in ("UPDATE", "DELETE"):
-            connection.execute(f"""
-                CREATE TRIGGER {table}_no_{operation.lower()}
-                BEFORE {operation} ON {table}
-                BEGIN SELECT RAISE(ABORT, 'Catalog rows are immutable'); END
-            """)
-        # REPLACE can bypass DELETE triggers when recursive triggers are disabled.
-        connection.execute(f"""
-            CREATE TRIGGER {table}_no_replace
-            BEFORE INSERT ON {table}
-            WHEN EXISTS (SELECT 1 FROM {table} WHERE {key} = NEW.{key})
-            BEGIN SELECT RAISE(ABORT, 'Catalog rows are immutable'); END
-        """)
+        make_immutable(connection, table, key)
     connection.execute(f"PRAGMA application_id = {_APPLICATION_ID}")
-    connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+    connection.execute("PRAGMA user_version = 1")
 
 
 def _load_source(connection: sqlite3.Connection,
@@ -107,11 +97,19 @@ class SQLiteSourceCatalog:
             version, = connection.execute("PRAGMA user_version").fetchone()
             header = (application_id, version)
             if header != (_APPLICATION_ID, _SCHEMA_VERSION):
-                if (not initialize or header != (0, 0)
-                        or connection.execute("SELECT name FROM sqlite_master LIMIT 1").fetchone()):
+                if initialize and header == (0, 0) and connection.execute(
+                        "SELECT name FROM sqlite_master LIMIT 1").fetchone() is None:
+                    _create_source_schema(connection)
+                    version = 1
+                elif not initialize or application_id != _APPLICATION_ID or version not in (1, 2):
                     raise CatalogSchemaError(
                         f"Unsupported catalog application ID {application_id} or schema {version}")
-                _create_schema(connection)
+                if not _is_local_schema(connection, version):
+                    raise CatalogSchemaError("Unsupported legacy catalog layout")
+                if version == 1:
+                    add_interpretation_schema(connection)
+                add_provenance_schema(connection)
+                connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
             yield connection
 
     def store_source(self, source: IngestedSource) -> bool:
@@ -122,33 +120,92 @@ class SQLiteSourceCatalog:
         """
         if type(source) is not IngestedSource:
             raise TypeError("Expected an IngestedSource record")
+        rejection = None
         with self._transaction(write=True) as connection:
-            existing = _load_source(connection, source.capture.capture_id)
-            if existing is not None:
-                assert_source_compatible(existing, source)
-                return False
+            try:
+                return _store_source(connection, source)
+            except (CaptureCollisionError, DocumentCollisionError) as exc:
+                # Both identity checks reject before any accepted row is inserted.
+                values = (str(source.capture.capture_id), _document_json(source.document),
+                          source.capture.to_json(), source.raw_bytes, type(exc).__name__)
+                evidence_id = _source_conflict_id(*values)
+                previous = connection.execute("""
+                    SELECT capture_id, document_json, capture_json, raw_bytes, reason
+                    FROM source_conflicts WHERE evidence_id = ?
+                """, (evidence_id,)).fetchone()
+                if previous is None:
+                    connection.execute("INSERT INTO source_conflicts VALUES (?, ?, ?, ?, ?, ?)",
+                                       (evidence_id, *values))
+                elif previous != values:
+                    raise CatalogIntegrityError("Source conflict evidence identity collision") from exc
+                rejection = exc
+        raise rejection
 
-            digest = source.document.sha256
-            row = connection.execute(
-                "SELECT raw_bytes FROM source_documents WHERE sha256 = ?", (digest,)
-            ).fetchone()
-            if row is None:
-                connection.execute("INSERT INTO source_documents (sha256, raw_bytes) VALUES (?, ?)",
-                                   (digest, source.raw_bytes))
-            elif row[0] != source.raw_bytes:
-                raise DocumentCollisionError(f"Different bytes for document {digest}")
-
-            # Preserve per-capture media type evidence and escape all non-ASCII text.
-            document_json = json.dumps(json.loads(source.document.to_json()), ensure_ascii=True,
-                                       separators=(",", ":"))
-            connection.execute("""
-                INSERT INTO source_captures (capture_id, document_sha256, document_json, capture_json)
-                VALUES (?, ?, ?, ?)
-            """, (str(source.capture.capture_id), digest, document_json, source.capture.to_json()))
-            return True
+    def get_source_conflicts(self, capture_id: UUID) -> Tuple[IngestedSource, ...]:
+        """Retrieve exact rejected source requests claiming a capture ID."""
+        _validate_capture_id(capture_id)
+        with self._transaction() as connection:
+            rows = connection.execute("""
+                SELECT * FROM source_conflicts WHERE capture_id = ? ORDER BY evidence_id
+            """, (str(capture_id),))
+            return tuple(_read_source_conflict(row) for row in rows)
 
     def get_source(self, capture_id: UUID) -> Optional[IngestedSource]:
         """Retrieve a capture and validate its exact bytes, or return None if absent."""
         _validate_capture_id(capture_id)
         with self._transaction() as connection:
             return _load_source(connection, capture_id)
+
+
+def _store_source(connection: sqlite3.Connection, source: IngestedSource) -> bool:
+    existing = _load_source(connection, source.capture.capture_id)
+    if existing is not None:
+        assert_source_compatible(existing, source)
+        return False
+
+    digest = source.document.sha256
+    row = connection.execute(
+        "SELECT raw_bytes FROM source_documents WHERE sha256 = ?", (digest,)
+    ).fetchone()
+    if row is None:
+        connection.execute("INSERT INTO source_documents (sha256, raw_bytes) VALUES (?, ?)",
+                           (digest, source.raw_bytes))
+    elif row[0] != source.raw_bytes:
+        raise DocumentCollisionError(f"Different bytes for document {digest}")
+
+    connection.execute("""
+        INSERT INTO source_captures (capture_id, document_sha256, document_json, capture_json)
+        VALUES (?, ?, ?, ?)
+    """, (str(source.capture.capture_id), digest, _document_json(source.document), source.capture.to_json()))
+    return True
+
+
+def _document_json(document: SourceDocument) -> str:
+    return json.dumps(json.loads(document.to_json()), ensure_ascii=True, separators=(",", ":"))
+
+
+def _is_local_schema(connection: sqlite3.Connection, version: int) -> bool:
+    expected = {"source_documents", "source_captures"}
+    if version == 2:
+        expected.update(("enumeration_interpretations", "enumeration_runs", "metadata_interpretations",
+                         "metadata_runs", "interpretation_conflicts"))
+    actual = {name for (name,) in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    return expected <= actual
+
+
+def _source_conflict_id(capture_id: str, document_json: str, capture_json: str,
+                        raw: bytes, reason: str) -> str:
+    parts = (capture_id, document_json, capture_json, sha256(raw).hexdigest(), reason)
+    return sha256(json.dumps(parts, ensure_ascii=True).encode("ascii")).hexdigest()
+
+
+def _read_source_conflict(row: tuple) -> IngestedSource:
+    evidence_id, capture_id, document_json, capture_json, raw, reason = row
+    try:
+        capture = CaptureEvent.from_json(capture_json)
+        if (str(capture.capture_id) != capture_id
+                or _source_conflict_id(capture_id, document_json, capture_json, raw, reason) != evidence_id):
+            raise ValueError("Source conflict identity mismatch")
+        return IngestedSource(SourceDocument.from_json(document_json), capture, raw)
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise CatalogIntegrityError("Invalid stored source conflict") from exc
