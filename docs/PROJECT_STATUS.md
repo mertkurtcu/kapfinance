@@ -1,6 +1,79 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2B closed. Phase 2C final integration candidate.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2C closed. Phase 2D final integration candidate.
+
+## Phase 2C closure and Phase 2D banking balance sheet
+
+Phase 2C was formally accepted and merged through PR #3 at accepted `main` HEAD `9427e32bb9c65c4d87e1597d23bb4ff9acd62dbf`. The merged scope covers the internal general-company balance sheet, income and other comprehensive income statement, and indirect cash flow statement. The [Phase 2C final integration record](#phase-2c-final-integration) documents the earlier validation.
+
+Phase 2D starts from that commit on `feature/phase-2d-banking-parser`. Its internal parser reads the banking balance-sheet role and preserves the separate assets and liabilities/equity section headings. Each bound cell carries evidence for its reporting instant and its TC, FC or Total dimension. Presentation currency and scale belong to the statement. See the [banking balance-sheet specification](FINANCIAL_REPORT_SPECIFICATION.md#phase-2d-banking-balance-sheet).
+
+All 10 frozen banking reports matched their original archive members byte for byte. An independent standard-library HTML reader matched **5,700 of 5,700** balance-sheet value cells across 950 rows, with zero mismatches and zero layout issues. The comparison covered original labels, headings, footnotes, value text and titles, source byte ranges and hashes, exact amounts, dates, dimensions, scopes and presentation units. It covered 1,900 cells per dimension and 2,850 per period relation, with 5,061 numeric cells (150 negatives and 1,650 explicit zeros) and 639 blanks. Five reports used thousands of TRY and five used millions. Six were consolidated and four were unconsolidated.
+
+| Reconciliation in reported units | Exact | Unavailable | Failed |
+| --- | ---: | ---: | ---: |
+| TC plus FC equals reported Total within each row and date | 1,551 | 349 with a blank operand | 0 |
+| Total assets equal total liabilities and equity at each date | 20 | 0 | 0 |
+
+The balance-sheet identity was tested on Total. In all 40 informational comparisons of TC or FC alone, assets differed from liabilities and equity. These results cover the sampled six-column banking balance sheet.
+
+## Phase 2D banking off-balance-sheet and income validation
+
+All 10 frozen reports matched the original archive bytes. An independent standard-library HTML reader checked amounts and signs, blanks, original labels, notes and titles, byte evidence, dates, applicable dimensions, and presentation currency, scale and scope. All 20 statements had zero layout issues and zero mismatches. For each role, five statements used thousands of TRY and five used millions.
+
+| Statement | Cells matched | Numeric | Blank |
+| --- | ---: | ---: | ---: |
+| Off-balance-sheet items | 5,160 of 5,160 | 4,529 | 631 |
+| Profit or loss | 1,980 of 1,980 | 1,804 | 176 |
+
+Off-balance-sheet coverage included 1,720 cells per dimension. Profit or loss coverage included 1,320 cumulative cells and 660 expressly headed three-month cells, including 30 typed per-share cells across the two kinds of period.
+
+| Within-statement reconciliation | Exact | Unavailable due to blank operands | Failed |
+| --- | ---: | ---: | ---: |
+| Off-balance-sheet TC plus FC equals Total | 1,402 | 318 | 0 |
+| Off-balance-sheet commitments, custody and pledges, and statement total rollups | 174 | 6 | 0 |
+| Profit or loss across 13 equations per reported column | 353 | 37 | 0 |
+
+The profit or loss equations cover net interest, net fees, net trading, gross and net operating income, continuing and discontinued operations before and after tax, tax provisions, net profit, and attribution. Equations used the reported signs, units and column contexts. Validation covers the sampled banking layouts. Per-share denomination and scale and comparisons across filings or periods require separate validation.
+
+## Phase 2D banking OCI and cash flow validation
+
+All 10 frozen banking reports matched their original archive bytes. An independent standard-library HTML reader checked original row and section labels, notes, value text and titles, source byte ranges and hashes, exact amounts and blanks, dates, scope and presentation units. All 20 statements had zero mismatches and zero layout issues. Each role had five statements in thousands of TRY and five in millions.
+
+| Statement | Cells matched | Numeric | Blank | Reporting periods |
+| --- | ---: | ---: | ---: | --- |
+| Other comprehensive income | 480 of 480 | 295 | 185 | 320 cumulative and 160 explicitly labeled three-month cells |
+| Cash flow | 860 of 860 | 794 | 66 | 860 cumulative cells |
+
+| Within-column reconciliation | Exact | Unavailable due to blank operands | Failed |
+| --- | ---: | ---: | ---: |
+| OCI from reclassification groups | 20 | 10 | 0 |
+| Non-reclassifiable OCI detail | 13 | 17 | 0 |
+| Reclassifiable OCI detail | 13 | 17 | 0 |
+| Profit plus OCI equals total comprehensive income | 20 | 10 | 0 |
+| Banking operations before asset and liability changes, and banking operating cash subtotal | 40 | 0 | 0 |
+| Operating asset and liability changes, investing and financing detail | 36 | 24 | 0 |
+| Banking, investing and financing cash flows plus the reported exchange-rate effect equal net cash change | 20 | 0 | 0 |
+| Opening cash plus net cash change equals closing cash | 20 | 0 | 0 |
+
+The cash flow statements reported 20 exchange-rate effects and supplied no separate inflation-effect row. Synthetic tests cover separately reported inflation effects, including signed precision and explicit zero versus blank. The sampled OCI and cash flow layouts have period columns without TC/FC/Total dimensions. These reconciliations used individual source columns.
+
+## Phase 2D final integration
+
+The review covered all five banking entry points and the shared source replay, header and row alignment, qualifier and period links, title and amount handling, typed per-share rows, and section boundaries. It found no material defects requiring code changes. The general-company balance sheet, income and other comprehensive income, and indirect cash flow tests are included in both regression runs. The earlier banking cell coverage remains recorded above.
+
+Cross-statement screening used the 10 byte-verified frozen banking reports. The OCI and profit-or-loss columns were matched by exact duration, relation, and any explicit three-month label. Closing cash candidates used the balance-sheet Total at the cash flow period end. Opening cash candidates used the Total at the instant immediately before the cash flow period start. Within each filing, all date-compatible candidates had matching statement scope, presentation currency and scale. The source metadata provided caption evidence only for IAS 29 and restatement status, so it supplied no positive evidence of a common measurement basis.
+
+| Candidate | Common basis unestablished | Blank operand | No matching reporting context |
+| --- | ---: | ---: | ---: |
+| OCI profit versus reported net profit | 20 | 10 | 0 |
+| Closing cash versus balance-sheet cash and cash equivalents | 14 | 0 | 6 |
+| Opening cash versus balance-sheet cash and cash equivalents | 10 | 0 | 10 |
+| Total | 44 | 10 | 16 |
+
+All 70 candidates were unavailable. Zero amount comparisons were executed and zero reconciliation failures were observed. The within-statement reconciliation results remain recorded above. Coverage is limited to the frozen banking layouts and the supported general-company regressions. Measurement-basis comparability, per-share denomination and scale, and archive-wide layout coverage remain unverified.
+
+Windows CPython 3.14.0 with lxml 6.1.1, libxml2 2.11.9 and SQLite 3.50.4 passed all **1,210 source tests** and all **1,210 tests against the non-editable wheel** outside the checkout. Each suite ran once. Both dependency checks passed. The wheel was built offline and installed in a separate environment. Its SHA-256 is `878875a83ebc836f60ca001c23e0d720ab6d6b62885f258dae0d94b5070d08c3`.
 
 ## Phase 2B closure and Phase 2C start
 
@@ -47,7 +120,7 @@ Cross-statement screening used the 10 byte-verified frozen general-company repor
 
 All 100 candidates were unavailable. Zero comparisons were executed and zero failures were observed. Context-compatible candidates had matching statement scope, currency and monetary scale. These are cross-statement screening results. Earlier within-statement reconciliation results remain recorded above.
 
-Windows CPython 3.14.0 with lxml 6.1.1, libxml2 2.11.9 and SQLite 3.50.4 passed all 1,193 source tests and all 1,193 tests against the non-editable wheel outside the checkout. The wheel was built offline and installed in a separate environment using the locally available pinned dependencies. Both dependency checks passed. Wheel SHA-256 is `9d6dee5ccd5d8139bbc648a80f77e79be53766e61ba391818a23b1cff0f0a481`. The draft pull request is the review gate for Phase 2C.
+Windows CPython 3.14.0 with lxml 6.1.1, libxml2 2.11.9 and SQLite 3.50.4 passed all 1,193 source tests and all 1,193 tests against the non-editable wheel outside the checkout. The wheel was built offline and installed in a separate environment using the locally available pinned dependencies. Both dependency checks passed. Wheel SHA-256 is `9d6dee5ccd5d8139bbc648a80f77e79be53766e61ba391818a23b1cff0f0a481`.
 
 ## Phase 2B.3B closure and Phase 2B.4 status
 

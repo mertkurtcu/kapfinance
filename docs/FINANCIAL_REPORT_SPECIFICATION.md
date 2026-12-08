@@ -25,7 +25,7 @@ Use outer tables (`//table[not(ancestor::table)]`) and direct rows, not every ne
 | Family | Observed role tokens | Layout / required handling |
 |---|---|---|
 | General | `general_role_210015`, `310003`, `520003`, `610000` | Balance sheet; combined profit/loss + OCI (split by headings while retaining role); indirect cash flow; equity movement matrix |
-| Banks (AKBNK) | `banks_role_210011`, `210500`, `310017`, `420005`, `510007`, `610003` | Balance-sheet assets and liabilities separately; TC/FC/Total per date; profit/loss and OCI separate; banking cash flow; equity |
+| Banks (AKBNK) | `banks_role_210011`, `210500`, `310017`, `420005`, `510007`, `610003` | Balance sheet with assets and liabilities/equity sections; separate off-balance-sheet items; TC/FC/Total per date on both roles; separate profit/loss and OCI; banking cash flow; equity |
 | Insurer (AGESA) | `insurance_role_210004`, `310010`, `510004`, `610004` | Balance Sheet; Income Statement including technical/nontechnical sections; insurance cash flow; equity |
 | Other financial (A1CAP-ACP) | general roles | Uses general template in these examples; sector must not be inferred from role alone. |
 
@@ -61,7 +61,7 @@ Counts of direct context-value cells on rows with `taxonomy-field-title` (exclud
 |---|---:|---:|---:|
 | ASELS 1688432 balance | 578 | 402 | 11 |
 | ASELS 1688432 income/OCI | 568 | 400 | 36 |
-| AKBNK 1688323 bank assets | 570 | 0 | 189 |
+| AKBNK 1688323 bank balance sheet | 570 | 0 | 189 |
 | AGESA 1687702 balance | 534 | 2 | 313 |
 | AGESA 1687702 income | 536 | 0 | 190 |
 
@@ -94,6 +94,24 @@ Cash flow reconciliation uses exact reported operands from the same column and s
 Candidate pairs use values from the same captured filing and require matching statement scope, currency, monetary scale, and compatible dates and periods. Income and cash flow profit comparisons require identical duration boundaries and current or comparative relation. Cash flow closing balances require a balance-sheet instant at the period end. Opening balances require a balance-sheet instant immediately before the duration start. A comparison also requires source evidence that both measurements use a common basis. Caption cues, shared filing identity and matching monetary units alone leave that basis unresolved.
 
 Missing or incompatible contexts, blank operands and unestablished measurement bases make a check unavailable. A reconciliation failure requires a mismatch between comparable reported values. The [integration record](PROJECT_STATUS.md#phase-2c-final-integration) reports the candidate screening outcomes separately from the earlier within-statement checks.
+
+### Phase 2D banking balance sheet
+
+The internal `parse_banking_balance_sheet` entry point reads `banks_role_210011` through the shared proof replay, value parser and byte-backed evidence. It preserves original asset and liability/equity section headings, row labels and notes. The two-row header binds each TC, FC and Total cell to a verified current or comparative instant. A value exposes its period in `context` and its qualifier and qualifier evidence in `dimension_context`. Both associations require a proven header and matching physical row, including agreement with any explicit column-order markers.
+
+Amounts stay in the statement's reported presentation currency and units. Scope comes from the same statement's presentation. The parser preserves each component as reported, including blanks and literal zeros. A broken grid leaves the value's period and dimension unresolved and records a layout issue. See the [Phase 2D validation record](PROJECT_STATUS.md#phase-2c-closure-and-phase-2d-banking-balance-sheet) for exact reconciliation results and sample limits.
+
+### Phase 2D banking off-balance-sheet items and profit or loss
+
+The internal `parse_banking_off_balance_sheet` entry point reads `banks_role_210500` with the same instant and TC/FC/Total bindings as the banking balance sheet. Each reported value retains its dimension, date and statement units, and a missing component stays missing.
+
+The internal `parse_banking_income_statement` entry point reads `banks_role_310017` using the shared two- and four-column duration layouts. The source establishes the cumulative and explicitly labeled three-month periods. Typed per-share rows retain their caption, parent and exact reported amounts. The per-share denomination and scale remain unresolved. The report presents OCI in a separate role. See the [banking validation record](PROJECT_STATUS.md#phase-2d-banking-off-balance-sheet-and-income-validation) for coverage and reconciliation results.
+
+### Phase 2D banking OCI and cash flow
+
+The internal `parse_banking_oci_statement` entry point reads `banks_role_420005`. It preserves the profit row, the reclassifiable and non-reclassifiable OCI rows, and total comprehensive income in each reported cumulative or explicitly labeled three-month period.
+
+The internal `parse_banking_cash_flow_statement` entry point reads `banks_role_510007` with the sampled two-column duration grid. It preserves the original banking, investing and financing headings and the distinct reported exchange-rate and inflation-effect rows when present. It keeps the net movement and opening and closing cash rows in their reported column contexts. The [banking OCI and cash flow validation record](PROJECT_STATUS.md#phase-2d-banking-oci-and-cash-flow-validation) documents the within-column checks and sample limits.
 
 ## 6. Filing versions, scope, inflation and restatements
 

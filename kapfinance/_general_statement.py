@@ -1,4 +1,4 @@
-"""Shared cell-level parser for general-company financial statements."""
+"""Shared cell-level parser for supported financial statements."""
 
 from dataclasses import dataclass
 from decimal import Decimal
@@ -14,8 +14,10 @@ from .enumeration import EnumerationInterpretation
 from .metadata import (
     SPACE,
     ContextAxis,
+    ContextKind,
     MetadataInterpretation,
     PeriodKind,
+    Qualifier,
     SourceSpan,
     StatementContext,
     StatementPresentation,
@@ -31,6 +33,7 @@ _TYPED_CAPTION = "typed-dimension-field-caption"
 _COLUMN_ORDER = "col-order-class-"
 _DISPLAY_AMOUNT = re.compile(r"-?(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)(?:,[0-9]+)?")
 _TITLE_AMOUNT = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
+BANKING_COLUMN_QUALIFIERS = (Qualifier.TC, Qualifier.FC, Qualifier.Total) * 2
 
 
 class ValueStatus(str, Enum):
@@ -59,7 +62,7 @@ class CellEvidence:
 
 @dataclass(frozen=True)
 class AmountCell:
-    """A physical value cell and its optional proven column association."""
+    """A physical value cell with optional period and dimension evidence."""
 
     cell_ordinal: int
     evidence: CellEvidence
@@ -67,6 +70,7 @@ class AmountCell:
     context: Optional[StatementContext]
     reported_amount: Optional[Decimal]
     status: ValueStatus
+    dimension_context: Optional[StatementContext] = None
 
 
 @dataclass(frozen=True)
@@ -98,7 +102,7 @@ class GeneralStatement:
 
 @dataclass(frozen=True)
 class StatementLayout:
-    """Approved role, column geometry and optional income statement features."""
+    """Approved role, column geometry and optional layout features."""
 
     role: str
     name: str
@@ -106,6 +110,15 @@ class StatementLayout:
     column_counts: Tuple[int, ...]
     section_labels: Tuple[str, ...] = ()
     typed_rows: bool = False
+    column_qualifiers: Tuple[Qualifier, ...] = ()
+    family_name: str = "general-company"
+    section_end_labels: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class _ValueColumn:
+    period: StatementContext
+    dimension: Optional[StatementContext] = None
 
 
 def _cell_evidence(source: Acquisition, cell: _Element) -> CellEvidence:
@@ -114,7 +127,7 @@ def _cell_evidence(source: Acquisition, cell: _Element) -> CellEvidence:
 
 def _amount_cell(
     source: Acquisition, cell: _Element, ordinal: int,
-    context: Optional[StatementContext], supported_row: bool,
+    column: Optional[_ValueColumn], supported_row: bool,
 ) -> AmountCell:
     evidence = _cell_evidence(source, cell)
     titles = tuple(title for element in cell.iter()
@@ -138,7 +151,8 @@ def _amount_cell(
             status = ValueStatus.CONFLICTING_TITLE
         else:
             status, amount = ValueStatus.PRESENT, displayed
-    return AmountCell(ordinal, evidence, titles, context, amount, status)
+    return AmountCell(ordinal, evidence, titles, column.period if column else None,
+                      amount, status, column.dimension if column else None)
 
 
 def _unit_spans(source: Acquisition, cell: _Element) -> bool:
@@ -154,30 +168,50 @@ def _column_order_agrees(classes: Tuple[str, ...], logical_column: int) -> bool:
 
 def _column_contexts(
     source: Acquisition, rows: Tuple[_Element, ...], presentation: StatementPresentation,
-    column_counts: Tuple[int, ...],
-) -> Tuple[Optional[int], Tuple[StatementContext, ...]]:
-    """Prove value slots from a single unmerged context-header row."""
+    layout: StatementLayout,
+) -> Tuple[Tuple[int, ...], Tuple[_ValueColumn, ...]]:
+    """Prove value slots using the supported header geometry."""
+    if any(source.attr(cell, "rowspan") not in (None, "1") for row in rows for cell in row):
+        return (), ()
     contexts = presentation.contexts
+    if layout.column_qualifiers:
+        return _qualified_columns(source, rows, contexts, layout.column_qualifiers)
     width = len(contexts)
-    if width not in column_counts:
-        return None, ()
+    if width not in layout.column_counts:
+        return (), ()
     first = contexts[0]
-    if (any(context.row_ordinal != first.row_ordinal
-            or context.axis is not ContextAxis.COLUMN_HEADER for context in contexts)
-            or any(source.attr(cell, "rowspan") not in (None, "1")
-                   for row in rows for cell in row)):
-        return None, ()
+    if any(context.row_ordinal != first.row_ordinal
+           or context.axis is not ContextAxis.COLUMN_HEADER for context in contexts):
+        return (), ()
     row = rows[first.row_ordinal]
     if (tuple(context.cell_ordinal for context in contexts) != tuple(range(len(row) - width, len(row)))
             or any(_VALUE in source.classes(cell) for cell in row)
             or not all(_unit_spans(source, cell) for cell in row[-width:])):
-        return None, ()
+        return (), ()
     stub_spans = tuple(source.attr(cell, "colspan") for cell in row[:-width])
     if any(span not in (None, "1", "2", "3") for span in stub_spans):
-        return None, ()
+        return (), ()
     if sum(int(span or "1") for span in stub_spans) != 3:
-        return None, ()
-    return first.row_ordinal, contexts
+        return (), ()
+    return (first.row_ordinal,), tuple(_ValueColumn(context) for context in contexts)
+
+
+def _qualified_columns(
+    source: Acquisition, rows: Tuple[_Element, ...], contexts: Tuple[StatementContext, ...],
+    qualifiers: Tuple[Qualifier, ...],
+) -> Tuple[Tuple[int, ...], Tuple[_ValueColumn, ...]]:
+    """Bind child slots only when replay proved their two-row parent grid."""
+    parents = {context.evidence_id: context for context in contexts[:2]
+               if context.kind is ContextKind.PERIOD and context.row_ordinal == 0}
+    children = contexts[2:]
+    if (len(parents) != 2 or len(contexts) != 2 + len(qualifiers)
+            or tuple(child.qualifier for child in children) != qualifiers
+            or any(child.parent_period_evidence_id not in parents for child in children)
+            or any(_VALUE in source.classes(cell) for row in rows[:2] for cell in row)):
+        return (), ()
+    # Verified parent evidence binds both the physical slot and its period.
+    return (0, 1), tuple(_ValueColumn(parents[child.parent_period_evidence_id], child)
+                         for child in children)
 
 
 def _typed_caption(source: Acquisition, row: _Element) -> Optional[_Element]:
@@ -211,14 +245,14 @@ def _typed_parent(source: Acquisition, row: _Element, role: str) -> bool:
 
 def _parse_row(
     source: Acquisition, row: _Element, ordinal: int,
-    header: Optional[int], contexts: Tuple[StatementContext, ...],
+    headers: Tuple[int, ...], columns: Tuple[_ValueColumn, ...],
     layout: StatementLayout, section_heading: Optional[CellEvidence],
     typed_parent: Optional[int],
 ) -> Optional[StatementRow]:
     row_classes = source.classes(row)
     classes = tuple(source.classes(cell) for cell in row)
     value_positions = tuple(index for index, tokens in enumerate(classes) if _VALUE in tokens)
-    if not value_positions and (ordinal == header or "abstract-row" in row_classes):
+    if not value_positions and (ordinal in headers or "abstract-row" in row_classes):
         return None
 
     labels = [cell for cell, tokens in zip(row, classes) if _LABEL in tokens]
@@ -244,8 +278,8 @@ def _parse_row(
             and not any(_TYPED_CAPTION in tokens for tokens in classes)
         )
         uses_presentation_units = supported_row and "typed-dimension-row" not in row_classes
-    aligned = (supported_row and header is not None and ordinal > header
-               and len(row) == first_value + len(contexts)
+    aligned = (supported_row and headers and ordinal > headers[-1]
+               and len(row) == first_value + len(columns)
                and value_positions == tuple(range(first_value, len(row)))
                and all(_column_order_agrees(classes[index], column)
                        for column, index in enumerate(value_positions, start=4))
@@ -255,7 +289,7 @@ def _parse_row(
         issue = LayoutIssue.UNSUPPORTED_ROW
     elif not aligned:
         issue = LayoutIssue.VALUE_GRID_MISMATCH
-    bindings = dict(zip(value_positions, contexts)) if aligned else {}
+    bindings = dict(zip(value_positions, columns)) if aligned else {}
     values = tuple(_amount_cell(source, row[index], index, bindings.get(index), supported_row)
                    for index in value_positions)
     return StatementRow(
@@ -269,45 +303,53 @@ def _parse_row(
 
 
 def _section_heading(
-    source: Acquisition, row: _Element, titles: Tuple[str, ...],
+    source: Acquisition, row: _Element, layout: StatementLayout,
+    current: Optional[CellEvidence],
 ) -> Optional[CellEvidence]:
-    if not titles or "abstract-row" not in source.classes(row):
-        return None
+    """Return the source heading applicable to this row."""
+    abstract = "abstract-row" in source.classes(row)
+    titles = layout.section_labels if abstract else layout.section_end_labels
+    if not titles:
+        return current
     labels = [cell for cell in row if _LABEL in source.classes(cell)]
-    if (len(labels) == 1 and not any(_VALUE in source.classes(cell) for cell in row)
-            and source.literal(labels[0], bounded=False).strip(SPACE) in titles):
+    if len(labels) != 1 or source.literal(labels[0], bounded=False).strip(SPACE) not in titles:
+        return current
+    if not abstract:
+        return None
+    if not any(_VALUE in source.classes(cell) for cell in row):
         return _cell_evidence(source, labels[0])
-    return None
+    return current
 
 
 def parse_statement(
     source: IngestedSource, enumeration: EnumerationInterpretation,
     metadata: MetadataInterpretation, layout: StatementLayout,
 ) -> GeneralStatement:
-    """Replay upstream proofs and read the selected general statement in source order."""
+    """Replay upstream proofs and read the selected statement in source order."""
     verify_source_metadata(source, enumeration, metadata)
     presentation = next((item for item in metadata.statements if item.role_raw == layout.role), None)
     if presentation is None:
-        raise ValueError(f"Expected an enumerated general-company {layout.name}")
+        raise ValueError(f"Expected an enumerated {layout.family_name} {layout.name}")
     acquisition = Acquisition(source, enumeration, metadata.config)
     table = next(element for element in acquisition.root.xpath("./body/table")
                  if acquisition.span(element) == presentation.statement_span)
     rows = tuple(table.xpath("./tbody/tr"))
-    header, contexts = _column_contexts(acquisition, rows, presentation, layout.column_counts)
+    headers, columns = _column_contexts(acquisition, rows, presentation, layout)
     issues = []
-    if header is None:
+    if not headers:
         issues.append(LayoutIssue.UNSUPPORTED_HEADER_GRID)
-    elif any(context.period_kind is not layout.period_kind or context.end is None
-             or (layout.period_kind is PeriodKind.DURATION and context.start is None)
-             for context in contexts):
+    elif any(period.period_kind is not layout.period_kind or period.end is None
+             or (layout.period_kind is PeriodKind.DURATION and period.start is None)
+             for period in (column.period for column in columns)):
         issues.append(LayoutIssue.UNRESOLVED_PERIOD)
     parsed = []
     heading = None
     parent = None
     for ordinal, row in enumerate(rows):
-        heading = _section_heading(acquisition, row, layout.section_labels) or heading
+        if layout.section_labels:
+            heading = _section_heading(acquisition, row, layout, heading)
         typed = layout.typed_rows and "new-type-row" in acquisition.classes(row)
-        result = _parse_row(acquisition, row, ordinal, header, contexts, layout, heading,
+        result = _parse_row(acquisition, row, ordinal, headers, columns, layout, heading,
                             parent if typed else None)
         if result is not None:
             parsed.append(result)

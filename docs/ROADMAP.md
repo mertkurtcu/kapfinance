@@ -6,7 +6,9 @@ Updated 8 December 2026.
 
 Phase 2B is complete and merged through PR #2 at accepted main HEAD `ba69d37bba76f215f0ba0ac689fb1a2514142b9f`. See [project status](PROJECT_STATUS.md#phase-2b-closure-and-phase-2c-start) for the closure record.
 
-Phase 2C places the general-company balance sheet, combined income and other comprehensive income statement, and indirect cash flow statement behind the shared source-backed parser. Their supported layouts passed cell-by-cell validation on the 10 frozen general-company reports. Final integration covers the shared parser review, cross-statement eligibility screening, and full source and installed-wheel tests. See the [integration record](PROJECT_STATUS.md#phase-2c-final-integration) for the results and limits. Phase 2D remains pending separate authorization.
+Phase 2C is complete and merged through PR #3 at accepted `main` HEAD `9427e32bb9c65c4d87e1597d23bb4ff9acd62dbf`. The general-company balance sheet, combined income and other comprehensive income statement, and indirect cash flow statement passed cell-by-cell validation on the 10 frozen general-company reports. See the [integration record](PROJECT_STATUS.md#phase-2c-final-integration) for the results and limits.
+
+Phase 2D covers the internal banking balance sheet, off-balance-sheet items, profit or loss, other comprehensive income, and cash flow parsers. The feature branch is the integration candidate for review. See the [Phase 2D integration record](PROJECT_STATUS.md#phase-2d-final-integration) for compatibility, reconciliation and test results.
 
 ## Historical accelerated Phase 2B plan
 
