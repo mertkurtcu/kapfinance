@@ -8,7 +8,7 @@ Phase 2B is complete and merged through PR #2 at accepted main HEAD `ba69d37bba7
 
 Phase 2C is complete and merged through PR #3 at accepted `main` HEAD `9427e32bb9c65c4d87e1597d23bb4ff9acd62dbf`. The general-company balance sheet, combined income and other comprehensive income statement, and indirect cash flow statement passed cell-by-cell validation on the 10 frozen general-company reports. See the [integration record](PROJECT_STATUS.md#phase-2c-final-integration) for the results and limits.
 
-Phase 2D is complete and merged through PR #4 at accepted `main` HEAD `996b34a48c00ada83701944bde48252ebe630f74`. See the [Phase 2D closure record](PROJECT_STATUS.md#phase-2d-closure). Phase 2E covers the internal insurance balance sheet, income statement and cash flow statement. Equity statements are scheduled for Phase 2F.
+Phase 2D is complete and merged through PR #4 at accepted `main` HEAD `996b34a48c00ada83701944bde48252ebe630f74`. See the [Phase 2D closure record](PROJECT_STATUS.md#phase-2d-closure). Phase 2E covers the internal insurance balance sheet, income statement and cash flow statement. See the [Phase 2E final integration record](PROJECT_STATUS.md#phase-2e-final-integration). Equity statements are scheduled for Phase 2F.
 
 ## Historical accelerated Phase 2B plan
 

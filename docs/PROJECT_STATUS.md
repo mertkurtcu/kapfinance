@@ -1,6 +1,6 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2D closed. Phase 2E parser validation complete.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2D closed. Phase 2E final integration complete.
 
 ## Phase 2D closure
 
@@ -25,6 +25,12 @@ All four frozen reports matched their original archive members byte for byte. Th
 | Cash flow subtotals, net change including exchange effects and opening-to-closing cash bridge | 48 | 0 | 0 |
 
 The two unavailable profit-attribution checks had blank operands. Among 16 opening and closing cash candidates across the balance sheet and cash flow statement, six lacked a matching balance-sheet date. The other ten lacked affirmative evidence of a common measurement basis. No cross-statement amount comparisons were executed. Results cover the frozen 2025 Q4 and 2026 Q3 insurance layouts. Other insurance templates and cross-statement measurement-basis comparability remain unverified. All 44 focused insurance, general-company and banking statement tests passed.
+
+## Phase 2E final integration
+
+The review covered all three insurance entry points and the shared source replay, header and row alignment, reporting context links, amount and title parsing, missing values, section boundaries, and statement currency, scale and scope. It found no material correctness defects requiring code changes. The four-report validation and its reconciliation limits are recorded above. The integration review used synthetic regression fixtures. Equity statements remain scheduled for Phase 2F.
+
+Windows CPython 3.14.0 with lxml 6.1.1, libxml2 2.11.9 and SQLite 3.50.4 passed **1,214 source tests** and **1,214 tests against the non-editable wheel** outside the checkout. Each suite ran once. Both dependency checks passed. The wheel built offline from the code at `07383bba0bae5f0e902295654af37ff3a6df2ff8` with SHA-256 `a3ab31c11d022d8203ba5429e035b425a5cf926e312accafd14bfb5e71f62e45`. Verification was local to that Windows environment.
 
 ## Phase 2C closure and Phase 2D banking balance sheet
 
