@@ -67,6 +67,34 @@ Counts of direct context-value cells on rows with `taxonomy-field-title` (exclud
 
 A blank indicates a blank source cell, not necessarily zero, non-applicable or not disclosed. Preserve status; interpretation needs context. `presentation-disabled` is a source marker, not a deletion instruction. Abstract rows are structural, not invented observations. Unknown row types and extraction mismatches must be counted and quarantined.
 
+### Phase 2C initial balance-sheet parser
+
+The internal `parse_balance_sheet` entry point takes an ingested source and its enumeration and metadata interpretations. The existing SQLite catalog can supply all three inputs after reopening. The parser replays the proofs and selects the general-company balance-sheet role `general_role_210015`. It emits immutable rows in original order, with physical row and cell ordinals, exact decoded label, footnote and value literals, title attributes, and hashed byte ranges into the captured source. Duplicate labels and separate filings retain their separate occurrences.
+
+The supported grid has one header row with a three-column stub and two unit-width column-context cells. Account rows have a nondimensional stub, label, footnote and two unit-width value cells. A physical value gets a context only when the row aligns with that grid. Context links retain the original header and metadata decisions, including unresolved dates. Unsupported layouts and missing physical cells produce issues. A physical blank receives its own value status.
+
+The shared parser checks any explicit value-cell column-order marker against its physical slot. A conflict records a grid mismatch and preserves the row's values and source evidence with the period associations unresolved.
+
+The parser constructs exact `Decimal` amounts from the export's dot grouping and decimal commas. It preserves title evidence and withholds amounts for display/title disagreement or unsupported spellings. Amounts stay in reported units. Currency, scale and scope come from the verified statement presentation and can be unresolved. Synthetic tests cover catalog replay and historical captures. The [Phase 2C validation results](PROJECT_STATUS.md#phase-2b-closure-and-phase-2c-start) cover the 10 frozen general-company reports. Persistent value snapshots, complex grids and taxonomy mapping remain future work.
+
+### Phase 2C income statement and other comprehensive income
+
+The internal `parse_income_statement` entry point reads `general_role_310003` using the same source replay, cell evidence, numeric parsing and grid checks as the balance-sheet parser. It preserves the combined role and links rows to their observed profit or loss or other comprehensive income heading. It accepts the two- and four-column grids. Each value retains the explicit start and end dates, current or previous relation, and any source `3 Months` heading. The unqualified current and comparative columns retain their reported cumulative dates, including in Q1. Quarterly derivation and IAS 29 measurement-basis comparisons are outside this increment.
+
+The supported typed per-share rows retain the original nested caption, exact decimal display, and evidenced link to the preceding typed account row. Their denomination and scale remain unresolved. Ordinary monetary rows use the statement's observed presentation currency and scale. See [income statement validation](PROJECT_STATUS.md#phase-2c-income-statement-validation) for coverage and within-column reconciliation.
+
+### Phase 2C indirect cash flow statement
+
+The internal `parse_cash_flow_statement` entry point reads `general_role_520003` using the shared proof replay, two-column grid and decimal parsing. It preserves the reported cumulative start and end dates for both periods, signed amounts in the statement's presentation units, and the original labels and evidence for exchange-rate and inflation effects. Blank effect cells remain missing. Quarterly derivation and cross-period measurement-basis comparisons are outside this increment.
+
+Cash flow reconciliation uses exact reported operands from the same column and skips an equation when an operand is blank. The [cash flow validation record](PROJECT_STATUS.md#phase-2c-cash-flow-validation) states which effects were reported and which equations could be evaluated.
+
+### Phase 2C cross-statement reconciliation
+
+Candidate pairs use values from the same captured filing and require matching statement scope, currency, monetary scale, and compatible dates and periods. Income and cash flow profit comparisons require identical duration boundaries and current or comparative relation. Cash flow closing balances require a balance-sheet instant at the period end. Opening balances require a balance-sheet instant immediately before the duration start. A comparison also requires source evidence that both measurements use a common basis. Caption cues, shared filing identity and matching monetary units alone leave that basis unresolved.
+
+Missing or incompatible contexts, blank operands and unestablished measurement bases make a check unavailable. A reconciliation failure requires a mismatch between comparable reported values. The [integration record](PROJECT_STATUS.md#phase-2c-final-integration) reports the candidate screening outcomes separately from the earlier within-statement checks.
+
 ## 6. Filing versions, scope, inflation and restatements
 
 Examples: AKBNK 1688323 consolidated and 1688326 unconsolidated; AGESA 1687702 unconsolidated and 1687704 consolidated; ADB-ADBNK 1700868 unconsolidated and 1700870 consolidated. All respective pairs are 2026 Q3. Do not label either as duplicate or choose first. A1CAP-ACP 1298196 was unconsolidated in 2024 Q1; 1690050 is consolidated in 2026 Q3. Historical scope is not a company-level constant.

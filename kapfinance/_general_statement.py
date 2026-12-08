@@ -1,0 +1,322 @@
+"""Shared cell-level parser for general-company financial statements."""
+
+from dataclasses import dataclass
+from decimal import Decimal
+from enum import Enum
+import re
+from typing import Optional, Tuple
+
+from lxml.etree import _Element
+
+from ._metadata_evidence import Acquisition
+from .capture import CaptureEvent
+from .enumeration import EnumerationInterpretation
+from .metadata import (
+    SPACE,
+    ContextAxis,
+    MetadataInterpretation,
+    PeriodKind,
+    SourceSpan,
+    StatementContext,
+    StatementPresentation,
+    verify_source_metadata,
+)
+from .source import IngestedSource
+
+
+_VALUE = "taxonomy-context-value"
+_LABEL = "taxonomy-field-title"
+_NOTE = "taxonomy-footnote-cell"
+_TYPED_CAPTION = "typed-dimension-field-caption"
+_COLUMN_ORDER = "col-order-class-"
+_DISPLAY_AMOUNT = re.compile(r"-?(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)(?:,[0-9]+)?")
+_TITLE_AMOUNT = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
+
+
+class ValueStatus(str, Enum):
+    PRESENT = "PRESENT"
+    BLANK = "BLANK"
+    UNSUPPORTED_VALUE = "UNSUPPORTED_VALUE"
+    CONFLICTING_TITLE = "CONFLICTING_TITLE"
+    UNSUPPORTED_ROW = "UNSUPPORTED_ROW"
+
+
+class LayoutIssue(str, Enum):
+    UNSUPPORTED_HEADER_GRID = "UNSUPPORTED_HEADER_GRID"
+    UNRESOLVED_PERIOD = "UNRESOLVED_PERIOD"
+    UNSUPPORTED_ROW = "UNSUPPORTED_ROW"
+    VALUE_GRID_MISMATCH = "VALUE_GRID_MISMATCH"
+    NO_VALUE_CELLS = "NO_VALUE_CELLS"
+
+
+@dataclass(frozen=True)
+class CellEvidence:
+    """An original decoded literal and the span of its complete source element."""
+
+    raw_text: str
+    span: SourceSpan
+
+
+@dataclass(frozen=True)
+class AmountCell:
+    """A physical value cell and its optional proven column association."""
+
+    cell_ordinal: int
+    evidence: CellEvidence
+    raw_titles: Tuple[str, ...]
+    context: Optional[StatementContext]
+    reported_amount: Optional[Decimal]
+    status: ValueStatus
+
+
+@dataclass(frozen=True)
+class StatementRow:
+    """An account row or unsupported row, identified by physical occurrence."""
+
+    row_ordinal: int
+    span: SourceSpan
+    raw_class: Optional[str]
+    label: Optional[CellEvidence]
+    footnote: Optional[CellEvidence]
+    values: Tuple[AmountCell, ...]
+    issue: Optional[LayoutIssue]
+    section_heading: Optional[CellEvidence]
+    typed_parent_row_ordinal: Optional[int]
+    uses_presentation_units: bool
+
+
+@dataclass(frozen=True)
+class GeneralStatement:
+    """An immutable reading of one captured statement and its metadata."""
+
+    capture: CaptureEvent
+    metadata: MetadataInterpretation
+    presentation: StatementPresentation
+    rows: Tuple[StatementRow, ...]
+    issues: Tuple[LayoutIssue, ...]
+
+
+@dataclass(frozen=True)
+class StatementLayout:
+    """Approved role, column geometry and optional income statement features."""
+
+    role: str
+    name: str
+    period_kind: PeriodKind
+    column_counts: Tuple[int, ...]
+    section_labels: Tuple[str, ...] = ()
+    typed_rows: bool = False
+
+
+def _cell_evidence(source: Acquisition, cell: _Element) -> CellEvidence:
+    return CellEvidence(source.literal(cell, bounded=False), source.span(cell))
+
+
+def _amount_cell(
+    source: Acquisition, cell: _Element, ordinal: int,
+    context: Optional[StatementContext], supported_row: bool,
+) -> AmountCell:
+    evidence = _cell_evidence(source, cell)
+    titles = tuple(title for element in cell.iter()
+                   if (title := source.attr(element, "title")) is not None)
+    text = evidence.raw_text.strip(SPACE)
+    amount = None
+    if not supported_row:
+        status = ValueStatus.UNSUPPORTED_ROW
+    elif any(element.tag in ("br", "table") for element in cell.iterdescendants()):
+        status = ValueStatus.UNSUPPORTED_VALUE
+    elif not text and not any(title.strip(SPACE) for title in titles):
+        status = ValueStatus.BLANK
+    elif not _DISPLAY_AMOUNT.fullmatch(text):
+        status = ValueStatus.UNSUPPORTED_VALUE
+    else:
+        # The documented export uses dot grouping and decimal commas, even
+        # with English headings. Decimal construction does not round.
+        displayed = Decimal(text.replace(".", "").replace(",", "."))
+        if any(not _TITLE_AMOUNT.fullmatch(title) or Decimal(title) != displayed
+               for title in titles):
+            status = ValueStatus.CONFLICTING_TITLE
+        else:
+            status, amount = ValueStatus.PRESENT, displayed
+    return AmountCell(ordinal, evidence, titles, context, amount, status)
+
+
+def _unit_spans(source: Acquisition, cell: _Element) -> bool:
+    return (source.attr(cell, "colspan") in (None, "1")
+            and source.attr(cell, "rowspan") in (None, "1"))
+
+
+def _column_order_agrees(classes: Tuple[str, ...], logical_column: int) -> bool:
+    """Check the optional one-based source marker against the physical grid."""
+    markers = tuple(token for token in classes if token.startswith(_COLUMN_ORDER))
+    return not markers or markers == (f"{_COLUMN_ORDER}{logical_column}",)
+
+
+def _column_contexts(
+    source: Acquisition, rows: Tuple[_Element, ...], presentation: StatementPresentation,
+    column_counts: Tuple[int, ...],
+) -> Tuple[Optional[int], Tuple[StatementContext, ...]]:
+    """Prove value slots from a single unmerged context-header row."""
+    contexts = presentation.contexts
+    width = len(contexts)
+    if width not in column_counts:
+        return None, ()
+    first = contexts[0]
+    if (any(context.row_ordinal != first.row_ordinal
+            or context.axis is not ContextAxis.COLUMN_HEADER for context in contexts)
+            or any(source.attr(cell, "rowspan") not in (None, "1")
+                   for row in rows for cell in row)):
+        return None, ()
+    row = rows[first.row_ordinal]
+    if (tuple(context.cell_ordinal for context in contexts) != tuple(range(len(row) - width, len(row)))
+            or any(_VALUE in source.classes(cell) for cell in row)
+            or not all(_unit_spans(source, cell) for cell in row[-width:])):
+        return None, ()
+    stub_spans = tuple(source.attr(cell, "colspan") for cell in row[:-width])
+    if any(span not in (None, "1", "2", "3") for span in stub_spans):
+        return None, ()
+    if sum(int(span or "1") for span in stub_spans) != 3:
+        return None, ()
+    return first.row_ordinal, contexts
+
+
+def _typed_caption(source: Acquisition, row: _Element) -> Optional[_Element]:
+    """Recognize the inserted caption cell and its two empty leading cells."""
+    if (len(row) < 4 or "bordered-cell" not in source.classes(row[2])
+            or any(len(cell) or source.literal(cell, bounded=False).strip(SPACE)
+                   for cell in row[:2])):
+        return None
+    captions = [element for element in row[2].iterdescendants()
+                if _TYPED_CAPTION in source.classes(element)]
+    return captions[0] if len(captions) == 1 else None
+
+
+def _row_number(classes: Tuple[str, ...], role: str) -> Optional[str]:
+    """Read the physical row token used by this template and its controls."""
+    prefix = f"{role}-row-"
+    candidates = [token[len(prefix):] for token in classes if token.startswith(prefix)]
+    if len(candidates) == 1 and re.fullmatch(r"[0-9]+", candidates[0]):
+        return candidates[0]
+    return None
+
+
+def _typed_parent(source: Acquisition, row: _Element, role: str) -> bool:
+    """Recognize the control that inserts following typed rows in this template."""
+    classes = source.classes(row)
+    number = _row_number(classes, role)
+    return (number is not None and {"typed-dimension-row", "with-plus-row"}.issubset(classes)
+            and any(f"{role}-typed-dimension-btn-{number}" in source.classes(anchor)
+                    for anchor in row.iterdescendants("a")))
+
+
+def _parse_row(
+    source: Acquisition, row: _Element, ordinal: int,
+    header: Optional[int], contexts: Tuple[StatementContext, ...],
+    layout: StatementLayout, section_heading: Optional[CellEvidence],
+    typed_parent: Optional[int],
+) -> Optional[StatementRow]:
+    row_classes = source.classes(row)
+    classes = tuple(source.classes(cell) for cell in row)
+    value_positions = tuple(index for index, tokens in enumerate(classes) if _VALUE in tokens)
+    if not value_positions and (ordinal == header or "abstract-row" in row_classes):
+        return None
+
+    labels = [cell for cell, tokens in zip(row, classes) if _LABEL in tokens]
+    notes = [cell for cell, tokens in zip(row, classes) if _NOTE in tokens]
+    label = labels[0] if len(labels) == 1 else None
+    note = notes[0] if len(notes) == 1 else None
+    if layout.typed_rows and "new-type-row" in row_classes:
+        label = _typed_caption(source, row)
+        first_value = 4
+        supported_row = (typed_parent is not None and label is not None
+                         and note is not None and note is row[3]
+                         and not any(index < first_value for index in value_positions))
+        uses_presentation_units = False
+    else:
+        first_value = 3
+        supported_row = (
+            _row_number(row_classes, layout.role) is not None
+            and not {"abstract-row", "new-type-row"}.intersection(row_classes)
+            and label is not None and note is not None and len(row) >= first_value
+            and "taxonomy-nondimensional-context-cell" in classes[0]
+            and label is row[1] and note is row[2]
+            and not any(index < first_value for index in value_positions)
+            and not any(_TYPED_CAPTION in tokens for tokens in classes)
+        )
+        uses_presentation_units = supported_row and "typed-dimension-row" not in row_classes
+    aligned = (supported_row and header is not None and ordinal > header
+               and len(row) == first_value + len(contexts)
+               and value_positions == tuple(range(first_value, len(row)))
+               and all(_column_order_agrees(classes[index], column)
+                       for column, index in enumerate(value_positions, start=4))
+               and all(_unit_spans(source, cell) for cell in row))
+    issue = None
+    if not supported_row:
+        issue = LayoutIssue.UNSUPPORTED_ROW
+    elif not aligned:
+        issue = LayoutIssue.VALUE_GRID_MISMATCH
+    bindings = dict(zip(value_positions, contexts)) if aligned else {}
+    values = tuple(_amount_cell(source, row[index], index, bindings.get(index), supported_row)
+                   for index in value_positions)
+    return StatementRow(
+        ordinal, source.span(row), source.attr(row, "class"),
+        _cell_evidence(source, label) if label is not None else None,
+        _cell_evidence(source, note) if note is not None else None,
+        values, issue, section_heading,
+        typed_parent if supported_row and first_value == 4 else None,
+        uses_presentation_units,
+    )
+
+
+def _section_heading(
+    source: Acquisition, row: _Element, titles: Tuple[str, ...],
+) -> Optional[CellEvidence]:
+    if not titles or "abstract-row" not in source.classes(row):
+        return None
+    labels = [cell for cell in row if _LABEL in source.classes(cell)]
+    if (len(labels) == 1 and not any(_VALUE in source.classes(cell) for cell in row)
+            and source.literal(labels[0], bounded=False).strip(SPACE) in titles):
+        return _cell_evidence(source, labels[0])
+    return None
+
+
+def parse_statement(
+    source: IngestedSource, enumeration: EnumerationInterpretation,
+    metadata: MetadataInterpretation, layout: StatementLayout,
+) -> GeneralStatement:
+    """Replay upstream proofs and read the selected general statement in source order."""
+    verify_source_metadata(source, enumeration, metadata)
+    presentation = next((item for item in metadata.statements if item.role_raw == layout.role), None)
+    if presentation is None:
+        raise ValueError(f"Expected an enumerated general-company {layout.name}")
+    acquisition = Acquisition(source, enumeration, metadata.config)
+    table = next(element for element in acquisition.root.xpath("./body/table")
+                 if acquisition.span(element) == presentation.statement_span)
+    rows = tuple(table.xpath("./tbody/tr"))
+    header, contexts = _column_contexts(acquisition, rows, presentation, layout.column_counts)
+    issues = []
+    if header is None:
+        issues.append(LayoutIssue.UNSUPPORTED_HEADER_GRID)
+    elif any(context.period_kind is not layout.period_kind or context.end is None
+             or (layout.period_kind is PeriodKind.DURATION and context.start is None)
+             for context in contexts):
+        issues.append(LayoutIssue.UNRESOLVED_PERIOD)
+    parsed = []
+    heading = None
+    parent = None
+    for ordinal, row in enumerate(rows):
+        heading = _section_heading(acquisition, row, layout.section_labels) or heading
+        typed = layout.typed_rows and "new-type-row" in acquisition.classes(row)
+        result = _parse_row(acquisition, row, ordinal, header, contexts, layout, heading,
+                            parent if typed else None)
+        if result is not None:
+            parsed.append(result)
+        if not typed:
+            parent = (ordinal if layout.typed_rows and result is not None
+                      and result.issue is not LayoutIssue.UNSUPPORTED_ROW
+                      and _typed_parent(acquisition, row, layout.role) else None)
+        elif result is None or result.issue is not None:
+            parent = None
+    if not any(row.values for row in parsed):
+        issues.append(LayoutIssue.NO_VALUE_CELLS)
+    return GeneralStatement(source.capture, metadata, presentation, tuple(parsed), tuple(issues))
