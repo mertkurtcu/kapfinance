@@ -8,7 +8,7 @@ import pytest
 from kapfinance._banking_income_statement import parse_banking_income_statement
 from kapfinance._banking_off_balance_sheet import parse_banking_off_balance_sheet
 from kapfinance._general_statement import LayoutIssue, ValueStatus
-from kapfinance.enumeration import Family
+from kapfinance.enumeration import FAMILIES, Family
 from kapfinance.metadata import PeriodRelation, Qualifier
 
 from test_balance_sheet import _checked_slice, _inputs
@@ -26,9 +26,10 @@ def _parse(parser, raw):
     return parser(source, enumeration.interpretation, metadata.interpretation)
 
 
-def _income_report(*rows, headers):
-    raw = fixture(Family.BANKS, change={2: headers}, header={2: ("1.000.000 TL", "Consolidated")})
-    start = raw.index(f'tbl_{_INCOME}'.encode())
+def _duration_report(*rows, headers, role=_INCOME):
+    index = FAMILIES[Family.BANKS].index(role)
+    raw = fixture(Family.BANKS, change={index: headers}, header={index: ("1.000.000 TL", "Consolidated")})
+    start = raw.index(f'tbl_{role}'.encode())
     end = raw.index(b'</tbody>', start)
     table = raw[start:end].replace(
         b'<td class="taxonomy-field-title"><span class="content-en">Example</span></td>',
@@ -75,7 +76,7 @@ def test_income_reports_exact_periods_and_per_share_without_monetary_scale(four_
         headers.extend((duration('01.07.2025', '30.09.2025', short=True),
                         duration('01.07.2024', '30.09.2024', short=True, previous=True)))
     width = len(headers)
-    raw = _income_report(
+    raw = _duration_report(
         f'<tr class="{_INCOME}-row-2 abstract-row"><td></td>'
         '<td class="taxonomy-field-title">INCOME AND EXPENSE ITEMS</td></tr>',
         income_row(3, 'Profit &amp; loss', ('-1.234,5000', '', '0', '6')[:width], role=_INCOME),

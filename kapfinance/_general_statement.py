@@ -112,6 +112,7 @@ class StatementLayout:
     typed_rows: bool = False
     column_qualifiers: Tuple[Qualifier, ...] = ()
     family_name: str = "general-company"
+    section_end_labels: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -302,15 +303,22 @@ def _parse_row(
 
 
 def _section_heading(
-    source: Acquisition, row: _Element, titles: Tuple[str, ...],
+    source: Acquisition, row: _Element, layout: StatementLayout,
+    current: Optional[CellEvidence],
 ) -> Optional[CellEvidence]:
-    if not titles or "abstract-row" not in source.classes(row):
-        return None
+    """Return the source heading applicable to this row."""
+    abstract = "abstract-row" in source.classes(row)
+    titles = layout.section_labels if abstract else layout.section_end_labels
+    if not titles:
+        return current
     labels = [cell for cell in row if _LABEL in source.classes(cell)]
-    if (len(labels) == 1 and not any(_VALUE in source.classes(cell) for cell in row)
-            and source.literal(labels[0], bounded=False).strip(SPACE) in titles):
+    if len(labels) != 1 or source.literal(labels[0], bounded=False).strip(SPACE) not in titles:
+        return current
+    if not abstract:
+        return None
+    if not any(_VALUE in source.classes(cell) for cell in row):
         return _cell_evidence(source, labels[0])
-    return None
+    return current
 
 
 def parse_statement(
@@ -338,7 +346,8 @@ def parse_statement(
     heading = None
     parent = None
     for ordinal, row in enumerate(rows):
-        heading = _section_heading(acquisition, row, layout.section_labels) or heading
+        if layout.section_labels:
+            heading = _section_heading(acquisition, row, layout, heading)
         typed = layout.typed_rows and "new-type-row" in acquisition.classes(row)
         result = _parse_row(acquisition, row, ordinal, headers, columns, layout, heading,
                             parent if typed else None)

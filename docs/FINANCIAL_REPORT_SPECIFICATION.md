@@ -107,6 +107,12 @@ The internal `parse_banking_off_balance_sheet` entry point reads `banks_role_210
 
 The internal `parse_banking_income_statement` entry point reads `banks_role_310017` using the shared two- and four-column duration layouts. The source establishes the cumulative and explicitly labeled three-month periods. Typed per-share rows retain their caption, parent and exact reported amounts. The per-share denomination and scale remain unresolved. The report presents OCI in a separate role. See the [banking validation record](PROJECT_STATUS.md#phase-2d-banking-off-balance-sheet-and-income-validation) for coverage and reconciliation results.
 
+### Phase 2D banking OCI and cash flow
+
+The internal `parse_banking_oci_statement` entry point reads `banks_role_420005`. It preserves the profit row, the reclassifiable and non-reclassifiable OCI rows, and total comprehensive income in each reported cumulative or explicitly labeled three-month period.
+
+The internal `parse_banking_cash_flow_statement` entry point reads `banks_role_510007` with the sampled two-column duration grid. It preserves the original banking, investing and financing headings and the distinct reported exchange-rate and inflation-effect rows when present. It keeps the net movement and opening and closing cash rows in their reported column contexts. The [banking OCI and cash flow validation record](PROJECT_STATUS.md#phase-2d-banking-oci-and-cash-flow-validation) documents the within-column checks and sample limits.
+
 ## 6. Filing versions, scope, inflation and restatements
 
 Examples: AKBNK 1688323 consolidated and 1688326 unconsolidated; AGESA 1687702 unconsolidated and 1687704 consolidated; ADB-ADBNK 1700868 unconsolidated and 1700870 consolidated. All respective pairs are 2026 Q3. Do not label either as duplicate or choose first. A1CAP-ACP 1298196 was unconsolidated in 2024 Q1; 1690050 is consolidated in 2026 Q3. Historical scope is not a company-level constant.
