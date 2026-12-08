@@ -12,7 +12,15 @@ The second increment upgrades existing catalogs to schema v2 in one transaction.
 
 The 04C integration extends the same catalog to schema v3. It imports complete portable v1 documents against independently supplied manifest digests and retains the exact manifest, member, source bytes, and original operational identities. Native admission requires matching-profile replay. Trusted portable admissions preserve their recorded historical profile and report `PROFILE_UNAVAILABLE` when local replay cannot reproduce it. Source, interpretation, and portable group conflicts retain evidence separately from accepted records.
 
-The internal catalog can create a verified SQLite backup at a new path. Restore by opening the completed backup with the applicable manifest digests. Local schema v1 and v2 databases upgrade transactionally. The alternate 04C database layout is unsupported for direct migration, with portable v1 as the import path. The next acceptance checks are genuine cross-profile private export verification and installed-wheel checks across supported runtimes. The public API and archive-wide validation remain separate work.
+The internal catalog can create a verified SQLite backup at a new path. Restore by opening the completed backup with the applicable manifest digests. Local schema v1 and v2 databases upgrade transactionally. The alternate 04C database layout is unsupported for direct migration, with portable v1 as the import path. The public API and archive-wide validation remain separate work.
+
+### Phase 2B.4 integration verification
+
+The combined implementation at `fa19096235e815a1b27853f9a7ae88951893932d` was reviewed. Backup previously initialized the staged copy of a truncated live database and published it as an empty catalog. Backup now checks the copied application ID and schema version before opening the staged file for audit. A regression test verifies refusal and confirms that no backup is published.
+
+Final local verification on Windows used CPython 3.14.0, SQLite 3.50.4, lxml 6.1.1, and libxml2 2.11.9. The complete source suite passed 1,170 tests. The offline, non-editable wheel installed and resolved from a separate environment, passed `pip check`, and passed all 1,170 tests outside the checkout. Wheel SHA-256 is `107572e811f5bbcf3c85a773518594df338db6fa7a5c4bf627be60a4842989df`. Both suites covered byte-for-byte canonical reconstruction, portable provenance retention and tampering, and backup/reopen with synthetic inputs, including a simulated historical profile.
+
+The accepted genuine Windows portable export and an independent manifest digest were unavailable locally. The original private input bundles and historical Windows verification evidence were present, but they do not contain the canonical portable export. No export was regenerated. Genuine cross-profile private verification remains open. GitHub review and CI can proceed once authorized, while final integration acceptance requires this private verification and the current Windows/Linux CI matrix.
 
 ## Historical status
 

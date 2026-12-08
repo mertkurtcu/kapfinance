@@ -11,6 +11,8 @@ Phase 2B.4 is authorized. Use standard-library SQLite with internal BLOB storage
 1. Persist exact original bytes and independent captures with a versioned schema, atomic writes, idempotent replay, and explicit conflicts.
 2. Persist source-verified enumeration and metadata interpretations in a separate transaction. Enforce mapping and snapshot compatibility against stored records and retain conflicting interpretations for review.
 
+The Phase 2B.4 catalog is ready for GitHub review and CI after local verification. Final integration acceptance requires the existing accepted Windows portable export with its independently trusted manifest digest, successful genuine cross-profile import and reconstruction, and green source and installed-wheel CI on the supported Windows/Linux matrix. Keep private data outside Git.
+
 The eventual `Company`, `Report`, and `Catalog` API remains a separate milestone. The later archive-validation and merge gates remain separate.
 
 ## Historical roadmap

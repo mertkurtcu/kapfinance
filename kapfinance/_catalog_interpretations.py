@@ -12,8 +12,9 @@ from time import monotonic
 from typing import Iterable, Iterator, Optional, Tuple, Type, TypeVar, Union
 from uuid import UUID
 
-from ._catalog import (CatalogError, CatalogIntegrityError, DocumentCollisionError, SQLiteSourceCatalog,
-                       _load_source, _read_source_conflict, _store_source)
+from ._catalog import (CatalogError, CatalogIntegrityError, CatalogSchemaError, DocumentCollisionError,
+                       SQLiteSourceCatalog, _APPLICATION_ID, _SCHEMA_VERSION, _load_source,
+                       _read_source_conflict, _store_source)
 from ._catalog_provenance import sha, validate_portable, wire
 from .capture import CaptureCollisionError, CaptureEvent, _validate_capture_id, assert_capture_compatible
 from .enumeration import (
@@ -530,6 +531,10 @@ class SQLiteCatalog(SQLiteSourceCatalog):
             with closing(sqlite3.connect(f"{self._uri}?mode=ro", uri=True)) as live, closing(
                     sqlite3.connect(staged)) as copy:
                 live.backup(copy, pages=256, progress=progress, sleep=0.05)
+                application_id, = copy.execute("PRAGMA application_id").fetchone()
+                version, = copy.execute("PRAGMA user_version").fetchone()
+                if (application_id, version) != (_APPLICATION_ID, _SCHEMA_VERSION):
+                    raise CatalogSchemaError("Backup snapshot does not have the current catalog schema")
             SQLiteCatalog(staged, trusted_manifests=self._trusted_manifests).audit()
             # Windows rename is exclusive; POSIX rename would overwrite the destination.
             if os.name == "nt":

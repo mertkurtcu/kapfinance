@@ -141,6 +141,18 @@ def test_backup_refuses_corrupt_internal_file_and_cleans_temporary_copy(tmp_path
     assert not list(tmp_path.glob(".kapfinance-*"))
 
 
+def test_backup_refuses_a_truncated_live_database(tmp_path):
+    database, backup = tmp_path / "catalog.sqlite", tmp_path / "backup.sqlite"
+    catalog = SQLiteCatalog(database)
+    catalog.store_source(source(fixture()))
+    database.write_bytes(b"")
+
+    with pytest.raises(CatalogSchemaError):
+        catalog.backup(backup)
+    assert database.read_bytes() == b""
+    assert not backup.exists()
+
+
 def test_schema_v2_reopens_and_recovers_after_an_interrupted_writer(tmp_path):
     database = tmp_path / "catalog.sqlite"
     captured = source(fixture())
