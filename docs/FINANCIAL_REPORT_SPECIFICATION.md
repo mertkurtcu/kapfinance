@@ -67,6 +67,14 @@ Counts of direct context-value cells on rows with `taxonomy-field-title` (exclud
 
 A blank indicates a blank source cell, not necessarily zero, non-applicable or not disclosed. Preserve status; interpretation needs context. `presentation-disabled` is a source marker, not a deletion instruction. Abstract rows are structural, not invented observations. Unknown row types and extraction mismatches must be counted and quarantined.
 
+### Phase 2C initial balance-sheet parser
+
+The internal `parse_balance_sheet` entry point takes an ingested source and its enumeration and metadata interpretations. The existing SQLite catalog can supply all three inputs after reopening. The parser replays the proofs and selects the general-company balance-sheet role `general_role_210015`. It emits immutable rows in original order, with physical row and cell ordinals, exact decoded label, footnote and value literals, title attributes, and hashed byte ranges into the captured source. Duplicate labels and separate filings retain their separate occurrences.
+
+The supported grid has one header row with a three-column stub and two unit-width column-context cells. Account rows have a nondimensional stub, label, footnote and two unit-width value cells. A physical value gets a context only when the row aligns with that grid. Context links retain the original header and metadata decisions, including unresolved dates. Unsupported layouts and missing physical cells produce issues. A physical blank receives its own value status.
+
+The parser constructs exact `Decimal` amounts from the export's dot grouping and decimal commas. It preserves title evidence and withholds amounts for display/title disagreement or unsupported spellings. Amounts stay in reported units. Currency, scale and scope come from the verified statement presentation and can be unresolved. Synthetic tests cover catalog replay and historical captures. The [Phase 2C validation results](PROJECT_STATUS.md#phase-2b-closure-and-phase-2c-start) cover the 10 frozen general-company reports. Persistent value snapshots, complex grids, taxonomy mapping and other statement roles remain future work.
+
 ## 6. Filing versions, scope, inflation and restatements
 
 Examples: AKBNK 1688323 consolidated and 1688326 unconsolidated; AGESA 1687702 unconsolidated and 1687704 consolidated; ADB-ADBNK 1700868 unconsolidated and 1700870 consolidated. All respective pairs are 2026 Q3. Do not label either as duplicate or choose first. A1CAP-ACP 1298196 was unconsolidated in 2024 Q1; 1690050 is consolidated in 2026 Q3. Historical scope is not a company-level constant.

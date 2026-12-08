@@ -1,6 +1,16 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2B.5 bounded validation accepted. Phase 2B.6 final integration review underway.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2B closed. Phase 2C initial parser in development.
+
+## Phase 2B closure and Phase 2C start
+
+Phase 2B was formally accepted and merged through PR #2. The accepted `main` HEAD is `ba69d37bba76f215f0ba0ac689fb1a2514142b9f`. The merged scope includes exact-byte source ingestion, report enumeration, evidence-backed metadata extraction, and the internal SQLite catalog with versioned interpretations, portable import and verified backup. Phase 2B.5 validation covered 24 private reports. That acceptance was scoped to source, enumeration and metadata verification.
+
+Phase 2C starts from this commit on `feature/phase-2c-financial-statement-parser`. Its first internal parser reads the general-company balance-sheet layout and returns source-ordered rows and value cells after replaying the enumeration and metadata proofs. The [financial report specification](FINANCIAL_REPORT_SPECIFICATION.md#phase-2c-initial-balance-sheet-parser) records its scope and evidence contract.
+
+The Phase 2C balance-sheet check matched all 10 frozen general-company archive members byte for byte and verified 5,780 of 5,780 financial cells (578 per report). An independent standard-library HTML reader compared source positions, labels, notes, amounts and signs, blanks, current and comparative dates, and presentation currency and scale. The 1,916 numeric cells included 59 negatives and 106 zeros. The other 3,864 cells were blank. All numeric titles agreed with the displayed values. Two statements used TRY units, four used thousands of TRY, and four used millions of TRY. There were zero mismatches and zero unsupported layouts in the sample.
+
+For each of the 20 reporting contexts, four equations balanced exactly in reported units: assets equaled reported liabilities and equity, liabilities plus equity equaled assets, and the current and non-current subtotals summed to the reported totals for both assets and liabilities. This validation covers the frozen sample and its two-column general-company balance-sheet layout.
 
 ## Phase 2B.3B closure and Phase 2B.4 status
 
@@ -26,7 +36,7 @@ Phase 2B.4 was formally accepted on 8 December 2026 at `bc64c3324e531a1adbaa7294
 
 The validation uses the frozen 24-document sample from the private KAP archive. The checks compare each selected original archive member byte-for-byte with its frozen source, compare report and statement witnesses and canonical metadata with the independent oracle, and verify SQLite admission, exact retries, audit, and reconstruction after reopening. Results are scoped to the sampled report families and periods. Archive-wide compatibility, amount accuracy, and financial reconciliation are outside this validation.
 
-Phase 2B.5 bounded validation was formally accepted. The 8 December 2026 run matched all 24 source members to the frozen bytes. Enumeration and metadata matched the independent oracle for 24 reports, 116 statement witnesses, and 1,848 metadata observations. The sample covered 10 general-company reports and 10 bank reports across 2025 Q4 and 2026 Q1–Q3, and four insurance reports across 2025 Q4 and 2026 Q3. The 320 metadata diagnostics were all informational and matched the oracle. All 24 captures and 48 executions reconstructed after reopening. SQLite audit and exact retry checks passed with zero conflicts. No material defects were found. Archive-wide compatibility and financial reconciliation remain unverified. Phase 2B.6 proceeds through open draft PR #2. Merge requires separate authorization.
+Phase 2B.5 bounded validation was formally accepted. The 8 December 2026 run matched all 24 source members to the frozen bytes. Enumeration and metadata matched the independent oracle for 24 reports, 116 statement witnesses, and 1,848 metadata observations. The sample covered 10 general-company reports and 10 bank reports across 2025 Q4 and 2026 Q1–Q3, and four insurance reports across 2025 Q4 and 2026 Q3. The 320 metadata diagnostics were all informational and matched the oracle. All 24 captures and 48 executions reconstructed after reopening. SQLite audit and exact retry checks passed with zero conflicts. No material defects were found. Archive-wide compatibility and financial reconciliation remain unverified.
 
 ## Historical status
 

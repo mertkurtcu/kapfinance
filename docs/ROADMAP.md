@@ -1,8 +1,14 @@
 # Kapfinance — Prioritized roadmap
 
-Updated 8 December 2026. The accelerated Phase 2B plan below supersedes earlier Phase 2B authorization entries.
+Updated 8 December 2026.
 
-## Accelerated Phase 2B plan
+## Current milestone
+
+Phase 2B is complete and merged through PR #2 at accepted main HEAD `ba69d37bba76f215f0ba0ac689fb1a2514142b9f`. See [project status](PROJECT_STATUS.md#phase-2b-closure-and-phase-2c-start) for the closure record.
+
+Phase 2C begins with a source-backed parser for the general-company balance sheet and focused synthetic regressions. The supported layout passed cell-by-cell validation on the 10 frozen general-company reports. The next parser increment covers another general-company statement role.
+
+## Historical accelerated Phase 2B plan
 
 Phase 2B.3B was formally accepted on 7 December 2026 at `2dcd8011608257538843588342806e27037b0035`. Management recorded 1,138 passing source tests, 1,138 passing installed-wheel tests, and 24/24 passing CI jobs.
 
