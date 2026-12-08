@@ -1,6 +1,6 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2C closed. Phase 2D banking balance sheet, off-balance-sheet items, profit or loss, OCI and cash flow validated on the feature branch.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2C closed. Phase 2D final integration candidate.
 
 ## Phase 2C closure and Phase 2D banking balance sheet
 
@@ -56,7 +56,24 @@ All 10 frozen banking reports matched their original archive bytes. An independe
 | Banking, investing and financing cash flows plus the reported exchange-rate effect equal net cash change | 20 | 0 | 0 |
 | Opening cash plus net cash change equals closing cash | 20 | 0 | 0 |
 
-The cash flow statements reported 20 exchange-rate effects and supplied no separate inflation-effect row. Synthetic tests cover separately reported inflation effects, including signed precision and explicit zero versus blank. The sampled OCI and cash flow layouts have period columns without TC/FC/Total dimensions. Reconciliation was confined to individual source columns. Measurement-basis comparability across statements, periods or filings remains unverified.
+The cash flow statements reported 20 exchange-rate effects and supplied no separate inflation-effect row. Synthetic tests cover separately reported inflation effects, including signed precision and explicit zero versus blank. The sampled OCI and cash flow layouts have period columns without TC/FC/Total dimensions. These reconciliations used individual source columns.
+
+## Phase 2D final integration
+
+The review covered all five banking entry points and the shared source replay, header and row alignment, qualifier and period links, title and amount handling, typed per-share rows, and section boundaries. It found no material defects requiring code changes. The general-company balance sheet, income and other comprehensive income, and indirect cash flow tests are included in both regression runs. The earlier banking cell coverage remains recorded above.
+
+Cross-statement screening used the 10 byte-verified frozen banking reports. The OCI and profit-or-loss columns were matched by exact duration, relation, and any explicit three-month label. Closing cash candidates used the balance-sheet Total at the cash flow period end. Opening cash candidates used the Total at the instant immediately before the cash flow period start. Within each filing, all date-compatible candidates had matching statement scope, presentation currency and scale. The source metadata provided caption evidence only for IAS 29 and restatement status, so it supplied no positive evidence of a common measurement basis.
+
+| Candidate | Common basis unestablished | Blank operand | No matching reporting context |
+| --- | ---: | ---: | ---: |
+| OCI profit versus reported net profit | 20 | 10 | 0 |
+| Closing cash versus balance-sheet cash and cash equivalents | 14 | 0 | 6 |
+| Opening cash versus balance-sheet cash and cash equivalents | 10 | 0 | 10 |
+| Total | 44 | 10 | 16 |
+
+All 70 candidates were unavailable. Zero amount comparisons were executed and zero reconciliation failures were observed. The within-statement reconciliation results remain recorded above. Coverage is limited to the frozen banking layouts and the supported general-company regressions. Measurement-basis comparability, per-share denomination and scale, and archive-wide layout coverage remain unverified.
+
+Windows CPython 3.14.0 with lxml 6.1.1, libxml2 2.11.9 and SQLite 3.50.4 passed all **1,210 source tests** and all **1,210 tests against the non-editable wheel** outside the checkout. Each suite ran once. Both dependency checks passed. The wheel was built offline and installed in a separate environment. Its SHA-256 is `878875a83ebc836f60ca001c23e0d720ab6d6b62885f258dae0d94b5070d08c3`.
 
 ## Phase 2B closure and Phase 2C start
 
