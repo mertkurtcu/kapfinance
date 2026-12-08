@@ -6,12 +6,12 @@ Updated 8 December 2026. The accelerated Phase 2B plan below supersedes earlier 
 
 Phase 2B.3B was formally accepted on 7 December 2026 at `2dcd8011608257538843588342806e27037b0035`. Management recorded 1,138 passing source tests, 1,138 passing installed-wheel tests, and 24/24 passing CI jobs.
 
-Phase 2B.4 is authorized. Use standard-library SQLite with internal BLOB storage as the conditional production backend. Extended comparative backend research has ended. Develop in small production increments and verify each with focused tests.
+Phase 2B.4 used standard-library SQLite with internal BLOB storage. Extended comparative backend research has ended. Develop in small production increments and verify each with focused tests.
 
 1. Persist exact original bytes and independent captures with a versioned schema, atomic writes, idempotent replay, and explicit conflicts.
 2. Persist source-verified enumeration and metadata interpretations in a separate transaction. Enforce mapping and snapshot compatibility against stored records and retain conflicting interpretations for review.
 
-The Phase 2B.4 catalog is ready for GitHub review and CI after local verification. Final integration acceptance requires the existing accepted Windows portable export with its independently trusted manifest digest, successful genuine cross-profile import and reconstruction, and green source and installed-wheel CI on the supported Windows/Linux matrix. Keep private data outside Git.
+Phase 2B.4 was formally accepted on 8 December 2026. Both local suites passed 1,170 tests each, remote CI passed 24/24 jobs, and genuine historical-profile verification passed. Phase 2B.5 is authorized for bounded representative archive validation across general companies, banks, insurance companies, and multiple reporting periods. Verify exact source identity, enumeration, metadata, and catalog integrity using the frozen sample. Keep private data outside Git. Final Phase 2B review and merge authorization remain separate.
 
 The eventual `Company`, `Report`, and `Catalog` API remains a separate milestone. The later archive-validation and merge gates remain separate.
 

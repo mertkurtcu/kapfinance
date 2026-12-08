@@ -1,6 +1,6 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2B.3B accepted and Phase 2B.4 authorized.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2B.5 bounded validation accepted. Phase 2B.6 final integration review underway.
 
 ## Phase 2B.3B closure and Phase 2B.4 status
 
@@ -20,7 +20,13 @@ The combined implementation at `fa19096235e815a1b27853f9a7ae88951893932d` was re
 
 Final local verification on Windows used CPython 3.14.0, SQLite 3.50.4, lxml 6.1.1, and libxml2 2.11.9. The complete source suite passed 1,170 tests. The offline, non-editable wheel installed and resolved from a separate environment, passed `pip check`, and passed all 1,170 tests outside the checkout. Wheel SHA-256 is `107572e811f5bbcf3c85a773518594df338db6fa7a5c4bf627be60a4842989df`. Both suites covered byte-for-byte canonical reconstruction, portable provenance retention and tampering, and backup/reopen with synthetic inputs, including a simulated historical profile.
 
-The accepted genuine Windows portable export and an independent manifest digest were unavailable locally. The original private input bundles and historical Windows verification evidence were present, but they do not contain the canonical portable export. No export was regenerated. Genuine cross-profile private verification remains open. GitHub review and CI can proceed once authorized, while final integration acceptance requires this private verification and the current Windows/Linux CI matrix.
+Phase 2B.4 was formally accepted on 8 December 2026 at `bc64c3324e531a1adbaa72947f357941d91d0b55`. Local source and installed-wheel suites passed 1,170 tests each. Remote push and PR CI passed 24/24 jobs. The genuine Windows portable export and trusted manifest matched their supplied hashes. Verification under lxml 6.0.2, distinct from the export's lxml 6.1.1, confirmed exact reconstruction of 24 sources, 48 original captures, and 144 historical runs after reopening the catalog. Forty-eight new executions preserved the mappings for 24 physical reports and 116 statements. [Push CI](https://github.com/mertkurtcu/kapfinance/actions/runs/48106372046) · [PR CI](https://github.com/mertkurtcu/kapfinance/actions/runs/48106390366)
+
+### Phase 2B.5 representative archive validation
+
+The validation uses the frozen 24-document sample from the private KAP archive. The checks compare each selected original archive member byte-for-byte with its frozen source, compare report and statement witnesses and canonical metadata with the independent oracle, and verify SQLite admission, exact retries, audit, and reconstruction after reopening. Results are scoped to the sampled report families and periods. Archive-wide compatibility, amount accuracy, and financial reconciliation are outside this validation.
+
+Phase 2B.5 bounded validation was formally accepted. The 8 December 2026 run matched all 24 source members to the frozen bytes. Enumeration and metadata matched the independent oracle for 24 reports, 116 statement witnesses, and 1,848 metadata observations. The sample covered 10 general-company reports and 10 bank reports across 2025 Q4 and 2026 Q1–Q3, and four insurance reports across 2025 Q4 and 2026 Q3. The 320 metadata diagnostics were all informational and matched the oracle. All 24 captures and 48 executions reconstructed after reopening. SQLite audit and exact retry checks passed with zero conflicts. No material defects were found. Archive-wide compatibility and financial reconciliation remain unverified. Phase 2B.6 proceeds through open draft PR #2. Merge requires separate authorization.
 
 ## Historical status
 
