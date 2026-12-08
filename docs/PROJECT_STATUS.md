@@ -1,6 +1,6 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2C closed. Phase 2D banking balance-sheet validation complete on the feature branch.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2C closed. Phase 2D banking balance sheet, off-balance-sheet items and profit or loss validated on the feature branch.
 
 ## Phase 2C closure and Phase 2D banking balance sheet
 
@@ -15,7 +15,26 @@ All 10 frozen banking reports matched their original archive members byte for by
 | TC plus FC equals reported Total within each row and date | 1,551 | 349 with a blank operand | 0 |
 | Total assets equal total liabilities and equity at each date | 20 | 0 | 0 |
 
-The balance-sheet identity was tested on Total. In all 40 informational comparisons of TC or FC alone, assets differed from liabilities and equity. Validation covers the sampled six-column banking balance sheet. Off-balance-sheet items, other banking statements, other layouts, and comparisons across filings or periods require separate validation.
+The balance-sheet identity was tested on Total. In all 40 informational comparisons of TC or FC alone, assets differed from liabilities and equity. These results cover the sampled six-column banking balance sheet.
+
+## Phase 2D banking off-balance-sheet and income validation
+
+All 10 frozen reports matched the original archive bytes. An independent standard-library HTML reader checked amounts and signs, blanks, original labels, notes and titles, byte evidence, dates, applicable dimensions, and presentation currency, scale and scope. All 20 statements had zero layout issues and zero mismatches. For each role, five statements used thousands of TRY and five used millions.
+
+| Statement | Cells matched | Numeric | Blank |
+| --- | ---: | ---: | ---: |
+| Off-balance-sheet items | 5,160 of 5,160 | 4,529 | 631 |
+| Profit or loss | 1,980 of 1,980 | 1,804 | 176 |
+
+Off-balance-sheet coverage included 1,720 cells per dimension. Profit or loss coverage included 1,320 cumulative cells and 660 expressly headed three-month cells, including 30 typed per-share cells across the two kinds of period.
+
+| Within-statement reconciliation | Exact | Unavailable due to blank operands | Failed |
+| --- | ---: | ---: | ---: |
+| Off-balance-sheet TC plus FC equals Total | 1,402 | 318 | 0 |
+| Off-balance-sheet commitments, custody and pledges, and statement total rollups | 174 | 6 | 0 |
+| Profit or loss across 13 equations per reported column | 353 | 37 | 0 |
+
+The profit or loss equations cover net interest, net fees, net trading, gross and net operating income, continuing and discontinued operations before and after tax, tax provisions, net profit, and attribution. Equations used the reported signs, units and column contexts. Validation covers the sampled banking layouts. The separate OCI role, per-share denomination and scale, and comparisons across filings or periods require separate validation.
 
 ## Phase 2B closure and Phase 2C start
 

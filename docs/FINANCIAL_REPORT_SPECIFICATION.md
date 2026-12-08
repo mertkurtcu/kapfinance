@@ -101,6 +101,12 @@ The internal `parse_banking_balance_sheet` entry point reads `banks_role_210011`
 
 Amounts stay in the statement's reported presentation currency and units. Scope comes from the same statement's presentation. The parser preserves each component as reported, including blanks and literal zeros. A broken grid leaves the value's period and dimension unresolved and records a layout issue. See the [Phase 2D validation record](PROJECT_STATUS.md#phase-2c-closure-and-phase-2d-banking-balance-sheet) for exact reconciliation results and sample limits.
 
+### Phase 2D banking off-balance-sheet items and profit or loss
+
+The internal `parse_banking_off_balance_sheet` entry point reads `banks_role_210500` with the same instant and TC/FC/Total bindings as the banking balance sheet. Each reported value retains its dimension, date and statement units, and a missing component stays missing.
+
+The internal `parse_banking_income_statement` entry point reads `banks_role_310017` using the shared two- and four-column duration layouts. The source establishes the cumulative and explicitly labeled three-month periods. Typed per-share rows retain their caption, parent and exact reported amounts. The per-share denomination and scale remain unresolved. The report presents OCI in a separate role. See the [banking validation record](PROJECT_STATUS.md#phase-2d-banking-off-balance-sheet-and-income-validation) for coverage and reconciliation results.
+
 ## 6. Filing versions, scope, inflation and restatements
 
 Examples: AKBNK 1688323 consolidated and 1688326 unconsolidated; AGESA 1687702 unconsolidated and 1687704 consolidated; ADB-ADBNK 1700868 unconsolidated and 1700870 consolidated. All respective pairs are 2026 Q3. Do not label either as duplicate or choose first. A1CAP-ACP 1298196 was unconsolidated in 2024 Q1; 1690050 is consolidated in 2026 Q3. Historical scope is not a company-level constant.

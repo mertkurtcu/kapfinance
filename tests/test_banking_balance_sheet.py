@@ -7,7 +7,7 @@ import pytest
 
 from kapfinance._banking_balance_sheet import parse_banking_balance_sheet
 from kapfinance._general_statement import LayoutIssue, ValueStatus
-from kapfinance.enumeration import Family
+from kapfinance.enumeration import FAMILIES, Family
 from kapfinance.metadata import MetadataSourceVerificationError, PeriodRelation, Qualifier
 
 from test_balance_sheet import _checked_slice, _inputs
@@ -24,17 +24,18 @@ def _heading(label):
             f'<td class="taxonomy-field-title">{label}</td></tr>')
 
 
-def _row(*values, markers=range(4, 10)):
-    return (f'<tr class="{_ROLE}-row-3"><td class="taxonomy-nondimensional-context-cell"></td>'
+def _row(*values, markers=range(4, 10), role=_ROLE):
+    return (f'<tr class="{role}-row-3"><td class="taxonomy-nondimensional-context-cell"></td>'
             '<td class="taxonomy-field-title"> Loans &amp; advances </td>'
             '<td class="taxonomy-footnote-cell"> Note 1 </td>'
             + ''.join(f'<td class="taxonomy-context-value col-order-class-{marker}">{value}</td>'
                       for marker, value in zip(markers, values)) + '</tr>')
 
 
-def _report(*rows, currency="1.000 TL", current="31.12.2025", previous_first=False):
-    raw = fixture(Family.BANKS, header={0: (currency, "Unconsolidated")})
-    start = raw.index(b'<tr ', raw.index(b'tbl_banks_role_210011'))
+def _report(*rows, currency="1.000 TL", current="31.12.2025", previous_first=False, role=_ROLE):
+    index = FAMILIES[Family.BANKS].index(role)
+    raw = fixture(Family.BANKS, header={index: (currency, "Unconsolidated")})
+    start = raw.index(b'<tr ', raw.index(f'tbl_{role}'.encode()))
     end = raw.index(b'</tbody>', start)
     captions = (f'Current Period<br>{current}', 'Previous Period 31.12.2024')
     if previous_first:

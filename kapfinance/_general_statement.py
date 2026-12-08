@@ -33,6 +33,7 @@ _TYPED_CAPTION = "typed-dimension-field-caption"
 _COLUMN_ORDER = "col-order-class-"
 _DISPLAY_AMOUNT = re.compile(r"-?(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)(?:,[0-9]+)?")
 _TITLE_AMOUNT = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
+BANKING_COLUMN_QUALIFIERS = (Qualifier.TC, Qualifier.FC, Qualifier.Total) * 2
 
 
 class ValueStatus(str, Enum):

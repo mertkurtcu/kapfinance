@@ -21,11 +21,11 @@ def _heading(number, caption):
             f'<td class="taxonomy-field-title">{caption}</td></tr>')
 
 
-def _row(number, label, values, *, typed_parent=False):
+def _row(number, label, values, *, typed_parent=False, role=_ROLE):
     extra = " typed-dimension-row with-plus-row" if typed_parent else ""
-    control = (f'<a href="javascript:;" class="{_ROLE}-typed-dimension-btn-{number}"></a>'
+    control = (f'<a href="javascript:;" class="{role}-typed-dimension-btn-{number}"></a>'
                if typed_parent else "")
-    return (f'<tr class="{_ROLE}-row-{number}{extra}">'
+    return (f'<tr class="{role}-row-{number}{extra}">'
             '<td class="taxonomy-nondimensional-context-cell"></td>'
             f'<td class="taxonomy-field-title">{label}{control}</td>'
             '<td class="taxonomy-footnote-cell">note 1</td>'
