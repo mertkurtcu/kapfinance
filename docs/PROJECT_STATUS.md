@@ -1,6 +1,21 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2B closed. Phase 2C final integration candidate.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2C closed. Phase 2D banking balance-sheet validation complete on the feature branch.
+
+## Phase 2C closure and Phase 2D banking balance sheet
+
+Phase 2C was formally accepted and merged through PR #3 at accepted `main` HEAD `9427e32bb9c65c4d87e1597d23bb4ff9acd62dbf`. The merged scope covers the internal general-company balance sheet, income and other comprehensive income statement, and indirect cash flow statement. The [Phase 2C final integration record](#phase-2c-final-integration) documents the earlier validation.
+
+Phase 2D starts from that commit on `feature/phase-2d-banking-parser`. Its internal parser reads the banking balance-sheet role and preserves the separate assets and liabilities/equity section headings. Each bound cell carries evidence for its reporting instant and its TC, FC or Total dimension. Presentation currency and scale belong to the statement. See the [banking balance-sheet specification](FINANCIAL_REPORT_SPECIFICATION.md#phase-2d-banking-balance-sheet).
+
+All 10 frozen banking reports matched their original archive members byte for byte. An independent standard-library HTML reader matched **5,700 of 5,700** balance-sheet value cells across 950 rows, with zero mismatches and zero layout issues. The comparison covered original labels, headings, footnotes, value text and titles, source byte ranges and hashes, exact amounts, dates, dimensions, scopes and presentation units. It covered 1,900 cells per dimension and 2,850 per period relation, with 5,061 numeric cells (150 negatives and 1,650 explicit zeros) and 639 blanks. Five reports used thousands of TRY and five used millions. Six were consolidated and four were unconsolidated.
+
+| Reconciliation in reported units | Exact | Unavailable | Failed |
+| --- | ---: | ---: | ---: |
+| TC plus FC equals reported Total within each row and date | 1,551 | 349 with a blank operand | 0 |
+| Total assets equal total liabilities and equity at each date | 20 | 0 | 0 |
+
+The balance-sheet identity was tested on Total. In all 40 informational comparisons of TC or FC alone, assets differed from liabilities and equity. Validation covers the sampled six-column banking balance sheet. Off-balance-sheet items, other banking statements, other layouts, and comparisons across filings or periods require separate validation.
 
 ## Phase 2B closure and Phase 2C start
 
@@ -47,7 +62,7 @@ Cross-statement screening used the 10 byte-verified frozen general-company repor
 
 All 100 candidates were unavailable. Zero comparisons were executed and zero failures were observed. Context-compatible candidates had matching statement scope, currency and monetary scale. These are cross-statement screening results. Earlier within-statement reconciliation results remain recorded above.
 
-Windows CPython 3.14.0 with lxml 6.1.1, libxml2 2.11.9 and SQLite 3.50.4 passed all 1,193 source tests and all 1,193 tests against the non-editable wheel outside the checkout. The wheel was built offline and installed in a separate environment using the locally available pinned dependencies. Both dependency checks passed. Wheel SHA-256 is `9d6dee5ccd5d8139bbc648a80f77e79be53766e61ba391818a23b1cff0f0a481`. The draft pull request is the review gate for Phase 2C.
+Windows CPython 3.14.0 with lxml 6.1.1, libxml2 2.11.9 and SQLite 3.50.4 passed all 1,193 source tests and all 1,193 tests against the non-editable wheel outside the checkout. The wheel was built offline and installed in a separate environment using the locally available pinned dependencies. Both dependency checks passed. Wheel SHA-256 is `9d6dee5ccd5d8139bbc648a80f77e79be53766e61ba391818a23b1cff0f0a481`.
 
 ## Phase 2B.3B closure and Phase 2B.4 status
 
