@@ -1,6 +1,21 @@
 # Kapfinance — Prioritized roadmap
 
-29 November 2026 | Proposed; scope is financial data infrastructure only.
+Updated 8 December 2026. The accelerated Phase 2B plan below supersedes earlier Phase 2B authorization entries.
+
+## Accelerated Phase 2B plan
+
+Phase 2B.3B was formally accepted on 7 December 2026 at `2dcd8011608257538843588342806e27037b0035`. Management recorded 1,138 passing source tests, 1,138 passing installed-wheel tests, and 24/24 passing CI jobs.
+
+Phase 2B.4 used standard-library SQLite with internal BLOB storage. Extended comparative backend research has ended. Develop in small production increments and verify each with focused tests.
+
+1. Persist exact original bytes and independent captures with a versioned schema, atomic writes, idempotent replay, and explicit conflicts.
+2. Persist source-verified enumeration and metadata interpretations in a separate transaction. Enforce mapping and snapshot compatibility against stored records and retain conflicting interpretations for review.
+
+Phase 2B.4 was formally accepted on 8 December 2026. Both local suites passed 1,170 tests each, remote CI passed 24/24 jobs, and genuine historical-profile verification passed. Phase 2B.5 is authorized for bounded representative archive validation across general companies, banks, insurance companies, and multiple reporting periods. Verify exact source identity, enumeration, metadata, and catalog integrity using the frozen sample. Keep private data outside Git. Final Phase 2B review and merge authorization remain separate.
+
+The eventual `Company`, `Report`, and `Catalog` API remains a separate milestone. The later archive-validation and merge gates remain separate.
+
+## Historical roadmap
 
 P0 = correctness/provenance or prerequisite; P1 = essential product quality; P2 = later optimization. Phases are gates, not calendar promises. A phase is complete only when its acceptance criteria are demonstrated.
 
@@ -111,3 +126,31 @@ Prerequisite: verify Phase 2A merge and main CI, identify exact main baseline, i
 - Plan source discovery and metadata validation only (not full statement observation parsing). Synthetic tests and rights-cleared, local opt-in real fixtures: stratify representative general, bank, insurer and TR/EN examples; independent source comparisons; log unsupported structures and disagreements. Validate source bytes, distinct captures, duplicate reports, identity stability, same-key conflicts, deterministic replay, unknowns, correction evidence and publication boundaries. Require complete traceability, no silent loss, offline tests, protected public API/parser and all 12 CI combinations, installed-wheel tests, documentation and maintainer review. Agree measurable acceptance criteria before implementation.
 
 R5/R6 and F-001/F-002 remain documented debt; legacy numeric fix requires a later approved parser phase. No Phase 2B implementation or branch created by this review.
+
+## Approved Phase 2B sequence — 5 December 2026
+
+Phase 2A is closed at main `9f51b0d9689fb1fc2ffae93f56ae128b8342b1e4`; main CI 12/12 successful (run 47548029608). Phase 2B.0 is accepted with architectural amendments. Only 2B.1 is authorized.
+
+| Gate | Scope | State |
+|---|---|---|
+| 2B.0 | Research and architecture planning | Accepted with amendments |
+| 2B.1 | Exact-byte local ingestion and independent capture identity/replay validation | Authorized; final acceptance pending review and CI |
+| 2B.2 | Format detection and physical report enumeration | Not authorized; actual-source review required |
+| 2B.3 | Evidence-first metadata extraction | Not authorized; companion record contract requires separate approval |
+| 2B.4 | Persistent source catalog and transactions | Not authorized; backend/byte storage decisions conditional on measured requirements |
+| 2B.5 | Representative archive metadata validation | Not authorized; authorized source material required |
+| 2B.6 | Final Phase 2B review and merge preparation | Not authorized |
+
+2B.1 gates: exact bytes and digest, separate independent captures with nullable retrieval times, canonical same-ID compatibility, typed failures with no fabricated source, deterministic versioned serialization, unchanged 154 baseline cases and protected contracts, source/installed wheel checks, all 12 push and 12 PR jobs at reviewed HEAD, maintainer acceptance. Persistent R4 deduplication and conflict retention are explicitly deferred. R5/R6, F-001/F-002 remain; full financial reconciliation and release remain outside 2B.
+
+## Phase 2B.2A acceptance and 2B.2B gate
+
+Phase 2B.2A accepted 2026-12-05; Phase 2B.2B authorized solely for internal physical enumeration of the three reviewed Excel-compatible UTF-8 HTML single-occurrence profiles. Preserve 289 baseline cases and all accepted contracts. Require 24/24 private original-source outcomes on Linux and Windows, complete source and installed-wheel regression, exact protected blobs and 12/12 push plus 12/12 PR CI jobs at the reviewed HEAD. No archive-wide claim: the 2,881-member archive header inventory is not a content survey; complete survey required before 2B.5 acceptance. No subsequent milestone, merge, readiness change or release authorized.
+
+## Phase 2B.3 authorized gate — 6 December 2026
+
+Supersedes the earlier 2B.2 pending and 2B.3 not-authorized rows: 2B.2B/R and 2B.3A accepted; 2B.3B implementation authorized, final acceptance pending. Require complete source/installed tests, private comparison-v2, exact full-tree and staged replay, fresh pinned environments, actual Windows and Linux and new 24/24 CI. 2B.4 persistence, 2B.5 archive validation and 2B.6 remain separately gated. The 2,881 regular archive members are not a complete content survey; 24 representative originals cannot establish archive-wide support.
+
+## CP07 candidate delivery boundary
+
+M01–M07 implemented and accepted at checkpoint scope; M08 supplementary package evidence and M09 component verification delivered. Full baseline recovery resolved. Final candidate review and remaining environment/maintainer/CI verification precede any separate Phase 2B.4 authorization. No archive-wide compatibility or release claim.

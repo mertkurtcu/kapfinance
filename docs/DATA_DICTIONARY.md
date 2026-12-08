@@ -1,6 +1,6 @@
 # Kapfinance — Financial data dictionary
 
-29 November 2026 | Proposed schema v0.1 | Broader financial schema not implemented; Phase 2A.3 candidate source/metadata contract below supersedes earlier source and metadata field proposals. `?` means nullable/unknown, never a made-up default. Internal stable identifiers are not asserted official KAP identifiers. Decimal serialized as base-10 strings. Dates ISO 8601; publication preserves literal and local timezone resolution separately. Enums support `unknown` where source evidence insufficient.
+29 November 2026 | Proposed broader schema v0.1 | Phase 2A internal contract accepted; 2B.1 additions below. Broader financial schema not implemented. `?` means nullable/unknown, never a made-up default. Internal stable identifiers are not asserted official KAP identifiers. Decimal serialized as base-10 strings. Dates ISO 8601; publication preserves literal and local timezone resolution separately. Enums support `unknown` where source evidence insufficient.
 
 ## Entities and relations
 
@@ -178,3 +178,48 @@ ReportMetadata and SourceLocation JSON envelope version 2 rejects old v1 payload
 ## Phase 2A.4 contract confirmation — 5 December 2026
 
 The implemented internal source/metadata fields and v2 envelopes above are accepted; final independent review identified no additional blocking model defect. This does not implement or accept the proposed broader issuer/statement/observation schema. Unknown nulls and explicit unknown enums, blank raw literals, ordered contradictory evidence, and independent report/capture/extraction identities must remain distinct in Phase 2B. R4 capture-event ID design and atomic conflict retention are not yet implemented. `verified_correction_of` remains a structurally validated caller assertion requiring external authority during extraction; verified IDs/URLs require linked evidence, not merely syntax. Fingerprints detect changed payloads when the original digest is retained, not deliberate rehashing or authenticity. SourceLocation v2 has evidence linkage and structural validation, not a metadata interpretation digest; only ReportMetadata v2 carries that fingerprint. Future storage verification must preserve source bytes and capture evidence. See PROJECT_STATUS.md and ROADMAP.md for acceptance status and handoff.
+
+## Phase 2B.1 internal ingestion records — 5 December 2026
+
+| Record / field | Type and semantics |
+|---|---|
+| CaptureEvent.capture_id | UUID, RFC 4122 variant/version 4; independently generated unless supplied for replay |
+| CaptureEvent.location | Complete immutable SourceLocation; unchanged five-part location key |
+| CaptureEvent.capture_method | Nonblank caller/import method text; not authenticated acquisition |
+| CaptureEvent.provenance | Optional nonblank caller-supplied manifest/batch reference |
+| CaptureEvent.evidence | Ordered immutable tuple of Evidence |
+| SourceDescriptor | Namespace, locator kind, original locator/name, optional member occurrence/verified URL and evidence; no document identity until bytes read |
+| IngestedSource.document | SourceDocument with exact-byte SHA-256 and size |
+| IngestedSource.capture | CaptureEvent; location property delegates to capture.location |
+| IngestedSource.raw_bytes | Exact immutable bytes, including empty |
+| IngestedSource.diagnostics | Computed immutable tuple; EMPTY_SOURCE for zero-length input |
+| Diagnostic | IssueCode, nonblank message, optional source namespace, original locator, attempted capture UUID; in-memory only |
+
+CaptureEvent JSON envelope v1 contains canonical lowercase hyphenated UUID, method, provenance (null if absent), full SourceLocation v2 envelope and ordered Evidence v1 envelopes. JSON keys are sorted, ASCII-escaped and compact; nested location representation must be canonical (retrieval normalized UTC or null). Whitespace and object-key order in input are immaterial; unknown fields/versions, duplicate keys, malformed nested records and non-UUID4 identities fail closed. Complete canonical event payload is replay comparison domain; actual document and bytes are also compared for ingestion-result replay. Neither import nor catalog acceptance timestamp is stored here; retrieval is not filesystem mtime. No report ordinal, official disclosure ID or media type is inferred.
+
+Stable codes: SOURCE_NOT_FOUND, SOURCE_READ_FAILED, EMPTY_SOURCE, INVALID_ARGUMENT, INVALID_CAPTURE_ID, INVALID_CAPTURE_RECORD, CAPTURE_ID_MISMATCH, CAPTURE_PAYLOAD_COLLISION, INCONSISTENT_SOURCE, RESOURCE_LIMIT_EXCEEDED. Failed reads/limits return no successful IngestedSource or fabricated digest. SourceIngestionError carries the diagnostic; expected underlying failures retain their cause. No persistent diagnostics or capture registry is implemented. Existing Phase 2A JSON contracts remain unchanged.
+
+## Phase 2B.2B internal record contracts (v1)
+
+Frozen internal records use exact type/version/data envelopes, explicit nulls, immutable tuples serialized as arrays, strict nested types, canonical sorted compact ASCII JSON (UTF-8 bytes), no nonfinite values or duplicate/unknown keys. Existing CaptureEvent nested envelope unchanged. No separate EnumeratedReport entity.
+
+- FormatObservation: document_sha256, size_bytes, detector_version, signature, bom, encoding_declarations, selected_encoding, format_status. Signatures EMPTY/HTML_PREFIX/OLE_MAGIC/ZIP_MAGIC/XML_PREFIX/OTHER_TEXT/UNKNOWN/CONFLICT; BOM NONE/UTF8/UTF16_LE/UTF16_BE/UTF32_LE/UTF32_BE/OTHER; format status EMPTY/CANDIDATE/CONFIRMED_HTML/AMBIGUOUS/UNKNOWN. No filename or capture.
+- EnumerationConfig: adapter_id, detector_version, parser_policy, max_source_bytes, max_elements, max_depth, max_outer_tables, max_evidence, max_token_bytes, max_lexical_tokens. Fixed policies; positive caps at or below 8 MiB, 100000, 64, 32, 256 (anchors and diagnostics separately), 65536, 1000000.
+- ParserProfile: python_implementation, python_version, lxml_version, libxml_runtime, libxml_compiled, parser_policy. Actual runtime tuples; distinct profile keys.
+- BoundaryEvidence: kind, start_byte, end_byte_exclusive, literal, dom_path, source_line. Both coordinates or neither; within exact source, end-exclusive. DOM locators auxiliary. Kinds ENVELOPE/HEAD_PROFILE/ISSUER_ANCHOR/REPORT_TITLE/REPORT_FIELD_LABEL/STATEMENT_HEADER/STATEMENT_ROLE/CLOSURE/UNASSIGNED_REGION/COMPETING_ANCHOR.
+- ReportBoundary: scheme, start_byte, end_byte_exclusive, span_sha256. WHOLE_DOCUMENT_V1, 0, exact size, exact document digest; only one complete boundary in v1.
+- EnumerationIssue: code, stage, severity, paired coordinates, dom_path, detail_code; stable tags, stage order FORMAT/LEXICAL/PARSE/STRUCTURE/BOUNDARY/COMPATIBILITY, severity INFO/WARNING/ERROR.
+- EnumerationInterpretation: document_sha256, size_bytes, enumerator_version, config, parser_profile, format, status, family, boundaries, evidence, diagnostics, config_hash, parser_profile_hash, interpretation_fingerprint. Status COMPLETE/EMPTY/UNSUPPORTED/AMBIGUOUS/MALFORMED/RESOURCE_LIMIT; family GENERAL/BANKS/INSURANCE only COMPLETE. Noncomplete records have zero proposed refs, null family and error diagnostic. Ordered evidence by byte interval/kind/literal/path/line, null last; diagnostics by stage/interval/code/path/detail/severity.
+- EnumerationRun: capture, interpretation, runtime_platform, native_diagnostics, native_log_truncated. Run-only provenance and bounded native logs (32 entries, 512 chars each).
+
+config_hash and parser_profile_hash are SHA-256 of respective complete canonical v1 envelopes. Interpretation key (document_sha256,1,enumerator_version,config_hash,parser_profile_hash). Fingerprint SHA-256 of type EnumerationInterpretationPayload/version 1/data including every interpretation field and derived config/profile hashes except interpretation_fingerprint. Capture, paths, timestamps and native diagnostics excluded from canonical interpretation. Compare complete payload and ordered physical mapping separately. Proposed refs derive from mapping tuple order; structural record validity is not source proof, replay required. Existing models and public exports unchanged.
+
+Phase 2B.2R changes enumerator_version to enumeration-v2 to distinguish corrected comparison semantics from the unaccepted enumeration-v1 candidate. Serialization schema v1, format detector, parser policy, adapter and physical boundary scheme are unchanged. Canonical source replay requires the actual matching algorithm and parser profile; mapping compatibility remains a separate pure guard.
+
+## Phase 2B.3A approved metadata contract
+
+Nine immutable internal v1 records: SourceSpan, MetadataObservation, FieldDecision, StatementContext, StatementPresentation, MetadataConfig, MetadataIssue, MetadataInterpretation and MetadataRun. See final A–F adjudication (SHA-256 in ADR-2B-08) for exact fields and owner matrices. Observations preserve original decoded literal, source-relative end-exclusive span/hash, scope, statement ordinal and selector; filename-only observations have no source span. Equal spans with different selectors remain distinct; duplicate logical observations are prohibited. Raw evidence is OBSERVED; resolution belongs to field decisions. Contexts preserve axis, physical row/cell ordinal, raw attributes and typed period or qualifier. TC/FC/Total are dimensional qualifiers, not currencies.
+
+Statement-local currency/scale only: TL -> TRY/1, 1.000 TL -> TRY/1000, 1.000.000 TL -> TRY/1000000. Scope derives at report level only from complete consistent statement evidence. Current coverage endpoints are independently supported by required role contexts; comparative and supplementary three-month contexts do not replace cumulative periods. No fiscal boundaries inferred. Publication date and naive local clock are separate; date-only does not imply midnight, no inferred zone/UTC. Filename identifiers are candidates only. Captions do not prove IAS 29, restatement or corrections.
+
+New records use exact version-1 ASCII-escaped canonical JSON envelopes, fixed derived fingerprint domains, explicit nulls, strict nested validation. Accepted ReportMetadata v2 Unicode canonical hashing and evidence projection remain unchanged. Default limits: 1024 observations, 256 contexts, 4096 UTF-8 bytes per literal, 256 issues, 4194304 canonical and record wire bytes, 8388608 run transport bytes, depth 64, 32 native notes of 512 UTF-8 bytes each. Physical acquisition order, literal-before-observation-before-context precedence, independently bounded fatal diagnostics, exact projected contributions and final full envelope accounting. No partial accepted interpretation or OS resource guarantee.
