@@ -18,7 +18,7 @@ from uuid import UUID
 from .capture import CaptureEvent
 from .models import (Evidence, EvidenceKind, ReportMetadata, ResolutionStatus,
                      Scope, SnapshotCollisionError, SourceLocation, assert_snapshot_compatible)
-from .enumeration import (EnumerationInterpretation, FAMILIES, Status,
+from .enumeration import (EnumerationInterpretation, FAMILIES, Status, _ARCHIVE_FAMILIES,
                           verify_source_interpretation)
 from .source import IngestedSource
 
@@ -725,7 +725,7 @@ _rule('office_generator', EvidenceScope.HEAD, Selector.ATTRIBUTE, 'content')
 _rule('statement_role language_marker', EvidenceScope.STATEMENT, Selector.CLASS_TOKEN, '*')
 _rule('presentation_raw_label presentation_raw raw_scope_label raw_scope period_context column_qualifier unclassified_context first_abstract_caption_raw accounting_caption_cue mixed_language_caption identity_or_correction_search_cue',
       EvidenceScope.STATEMENT, Selector.ELEMENT_TEXT)
-ROLE_SEQUENCES = tuple(FAMILIES.values())
+ROLE_SEQUENCES = (*FAMILIES.values(), *_ARCHIVE_FAMILIES)
 ROLES = frozenset(r for sequence in ROLE_SEQUENCES for r in sequence)
 ALL_FIELDS = REPORT_FIELDS | STATEMENT_FIELDS | CONTEXT_FIELDS | frozenset(_OBSERVATION_RULES) | {'extraction'}
 

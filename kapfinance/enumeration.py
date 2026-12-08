@@ -22,6 +22,9 @@ from .models import SourceReportRef
 from .source import IngestedSource
 
 
+_ARCHIVE_ADAPTER = "kap-excel-html-single-archive-v1"
+
+
 @dataclass(frozen=True)
 class EnumerationConfig(_Record):
     adapter_id: str = "kap-excel-html-single-v1"
@@ -37,7 +40,8 @@ class EnumerationConfig(_Record):
 
     def __post_init__(self):
         super().__post_init__()
-        for name in ("adapter_id", "detector_version", "parser_policy"):
+        _require(self.adapter_id in (type(self).adapter_id, _ARCHIVE_ADAPTER), "Unknown adapter")
+        for name in ("detector_version", "parser_policy"):
             _require(getattr(self, name) == getattr(type(self), name), "Unknown policy")
         for name in ("max_source_bytes", "max_elements", "max_depth", "max_outer_tables",
                      "max_evidence", "max_token_bytes", "max_lexical_tokens"):
@@ -111,9 +115,30 @@ FAMILIES = {
     Family.BANKS: tuple("banks_role_" + x for x in ("210011", "210500", "310017", "420005", "510007", "610003")),
     Family.INSURANCE: tuple("insurance_role_" + x for x in ("210004", "310010", "510004", "610004")),
 }
+_ARCHIVE_FAMILIES = {
+    ("general_role_210015", "general_role_310000", "general_role_420000",
+     "general_role_520003", "general_role_610000"): Family.GENERAL,
+    tuple("par-banks_role_" + suffix for suffix in
+          ("210013", "210501", "310019", "420005", "510009", "610005")): Family.BANKS,
+    tuple("banks_role_" + suffix for suffix in
+          ("210010", "210501", "310016", "420004", "510006", "610002")): Family.BANKS,
+}
+_FINANCE_ROLES = tuple("finance_role_" + suffix for suffix in
+                       ("210014", "210502", "310020", "420005", "510010", "610006"))
+_ARCHIVE_CONFIG = EnumerationConfig(adapter_id=_ARCHIVE_ADAPTER)
+_ARCHIVE_EQUITY_ROLES = frozenset(sequence[-1] for sequence in (
+    *FAMILIES.values(), *_ARCHIVE_FAMILIES, _FINANCE_ROLES,
+))
 _FIELDS = ("Publish Date", "Disclosure Type", "Year", "Period")
 _ROLE = re.compile(r"(?:general|banks|insurance)_role_\d+")
+_ARCHIVE_ROLE = re.compile(r"(?:general|banks|insurance|par-banks|finance)_role_\d+")
 _ROLE_LIKE = re.compile(r"(?:tbl_|_role_)")
+
+
+def _role_family(roles: Tuple[str, ...], config: EnumerationConfig) -> Optional[Family]:
+    if config.adapter_id == _ARCHIVE_ADAPTER and roles in _ARCHIVE_FAMILIES:
+        return _ARCHIVE_FAMILIES[roles]
+    return next((family for family, sequence in FAMILIES.items() if sequence == roles), None)
 
 
 class IssueCode(_Token):
@@ -221,13 +246,15 @@ def _ordered(values):
     return tuple(sorted(set(values), key=lambda x: x.sort_key()))
 
 
-def _positive_evidence(evidence, family, size):
+def _positive_evidence(evidence, family, size, config):
     """Structural checks only. Replaying bytes is necessary to trust evidence."""
     by_kind = {k: [x for x in evidence if x.kind is k] for k in EvidenceKind}
+    roles = tuple(x.literal for x in by_kind[EvidenceKind.STATEMENT_ROLE])
+    _require(_role_family(roles, config) is family, "Role evidence disagrees")
     expected = {EvidenceKind.ENVELOPE: 2, EvidenceKind.HEAD_PROFILE: 1,
                 EvidenceKind.ISSUER_ANCHOR: 1, EvidenceKind.REPORT_TITLE: 1,
-                EvidenceKind.REPORT_FIELD_LABEL: 4, EvidenceKind.STATEMENT_HEADER: len(FAMILIES[family]),
-                EvidenceKind.STATEMENT_ROLE: len(FAMILIES[family]), EvidenceKind.CLOSURE: 1}
+                EvidenceKind.REPORT_FIELD_LABEL: 4, EvidenceKind.STATEMENT_HEADER: len(roles),
+                EvidenceKind.STATEMENT_ROLE: len(roles), EvidenceKind.CLOSURE: 1}
     _require(all(len(by_kind[k]) == expected.get(k, 0) for k in EvidenceKind),
              "Incomplete positive evidence shape")
     _require(all(x.start_byte is not None for x in evidence), "Missing positive coordinates")
@@ -245,8 +272,6 @@ def _positive_evidence(evidence, family, size):
     _require(by_kind[EvidenceKind.REPORT_TITLE][0].literal == "Financial Report"
              and by_kind[EvidenceKind.ISSUER_ANCHOR][0].literal == "issuer-heading",
              "Invalid report anchors")
-    _require(tuple(x.literal for x in by_kind[EvidenceKind.STATEMENT_ROLE]) == FAMILIES[family],
-             "Role evidence disagrees")
     _require(all(x.literal == "financial-header-table" for x in by_kind[EvidenceKind.STATEMENT_HEADER]),
              "Header evidence disagrees")
     direct = (by_kind[EvidenceKind.ISSUER_ANCHOR] + by_kind[EvidenceKind.REPORT_TITLE]
@@ -305,7 +330,7 @@ class EnumerationInterpretation(_Record):
             _require(self.family is not None and self.format.format_status is FormatStatus.CONFIRMED_HTML
                      and self.size_bytes <= self.config.max_source_bytes and not any(d.severity is Severity.ERROR for d in self.diagnostics), "Invalid complete result")
             _require(self.boundaries == (ReportBoundary(BoundaryScheme.WHOLE_DOCUMENT_V1, 0, self.size_bytes, self.document_sha256),), "Invalid whole-document mapping")
-            _positive_evidence(self.evidence, self.family, self.size_bytes)
+            _positive_evidence(self.evidence, self.family, self.size_bytes, self.config)
         else:
             _require(not self.boundaries and self.family is None and any(d.severity is Severity.ERROR and d.code in _STATUS_CODES[self.status] for d in self.diagnostics), "Missing failure diagnostic or partial mapping")
         object.__setattr__(self, "config_hash", self.config.config_hash)
@@ -441,7 +466,59 @@ def _envelope(lex, raw):
     return head, body
 
 
+def _header_span(raw: Optional[str], maximum: int) -> int:
+    if raw is None:
+        return 1
+    if len(raw) <= len(str(maximum)) and re.fullmatch(r"0|[1-9][0-9]*", raw):
+        return int(raw)
+    return -1
+
+
+def _equity_header_continuation(rows, role: str) -> bool:
+    """Prove that the empty physical row is filled by the equity header's row spans."""
+    empty = [index for index, row in enumerate(rows) if not len(row)]
+    if len(empty) != 1 or role not in _ARCHIVE_EQUITY_ROLES or len(rows[0]) != 1:
+        return False
+    index = empty[0]
+    stub = rows[0][0]
+    depth = index + 1
+    if (index < 2 or depth >= len(rows) or rows[index].attrib or _content(rows[index])
+            or stub.get("colspan") != "3" or stub.get("rowspan") != str(depth) or _content(stub)
+            or len(rows[depth]) != 2 or "taxonomy-context-cell" not in _classes(rows[depth][1])):
+        return False
+
+    # These cells remain in the original row numbering. Zero colspan is the
+    # export's explicit one-slot dimensional leaf.
+    headers = rows[1:index]
+    limit = sum(map(len, headers))
+    dimensions = {"taxonomy-dimensional-header-cell", "taxonomy-dimensional-header-abstract-cell"}
+    width = sum(max(1, _header_span(cell.get("colspan"), limit)) for cell in headers[0])
+    if not 0 < width <= limit:
+        return False
+    occupied_until = [1] * width
+    for level, row in enumerate(rows[1:depth], 1):
+        slot = 0
+        for cell in row:
+            while slot < width and occupied_until[slot] > level:
+                slot += 1
+            tokens = _classes(cell)
+            columns = _header_span(cell.get("colspan"), width)
+            height = _header_span(cell.get("rowspan"), depth)
+            stop = slot + max(1, columns)
+            if (len(tokens & dimensions) != 1 or "taxonomy-context-value" in tokens
+                    or columns < 0 or height < 1 or stop > width or level + height > depth
+                    or any(end > level for end in occupied_until[slot:stop])):
+                return False
+            occupied_until[slot:stop] = [level + height] * (stop - slot)
+            slot = stop
+        if any(end <= level for end in occupied_until):
+            return False
+    return True
+
+
 def _structure(raw, lex, elems, indexes, config):
+    archive_profile = config.adapter_id == _ARCHIVE_ADAPTER
+    role_pattern = _ARCHIVE_ROLE if archive_profile else _ROLE
     root = elems[0]
     head, body = root.find("head"), root.find("body")
     if list(root) != [head, body] or head is None or body is None:
@@ -508,21 +585,23 @@ def _structure(raw, lex, elems, indexes, config):
                 or [_content(row[0]) for row in header_rows] != ["Presentation Currency", "Nature of Financial Statements"]
                 or any(x.tag == "table" for x in h.iterdescendants())):
             _fail("AMBIGUOUS", "INCOMPLETE_STATEMENT_PAIR", "HEADER_ROWS")
-        r = [c[4:] for c in tc if c.startswith("tbl_") and _ROLE.fullmatch(c[4:])]
+        r = [c[4:] for c in tc if c.startswith("tbl_") and role_pattern.fullmatch(c[4:])]
         if len(r) != 1 or len([c for c in tc if c.startswith("tbl_")]) != 1:
             _fail("AMBIGUOUS", "ROLE_CONFLICT", "STATEMENT_ROLE")
         role = r[0]
         rows = t.xpath("./tbody/tr")
         if [x.tag for x in t] != ["tbody"] or not rows or any(x.tag != "tr" for x in t[0]) or not any(any(re.fullmatch(re.escape(role) + r"-row-\d+", c) for c in _classes(row)) for row in rows):
             _fail("AMBIGUOUS", "INCOMPLETE_STATEMENT_PAIR", "STATEMENT_ROWS")
-        if any(not len(row) or any(cell.tag != "td" for cell in row) for row in rows):
+        if (any(cell.tag != "td" for row in rows for cell in row)
+                or (any(not len(row) for row in rows)
+                    and not (archive_profile and _equity_header_continuation(rows, role)))):
             _fail("AMBIGUOUS", "INCOMPLETE_STATEMENT_PAIR", "ROW_CELLS")
         role_set = set()
         for elem in t.iter():
             for token in elem.get("class", "").split():
-                if _ROLE_LIKE.search(token) and not _ROLE.search(token):
+                if _ROLE_LIKE.search(token) and not role_pattern.search(token):
                     _fail("AMBIGUOUS", "ROLE_CONFLICT", "UNKNOWN_ROLE_TOKEN")
-                for match in _ROLE.finditer(token):
+                for match in role_pattern.finditer(token):
                     if not re.fullmatch(r"(?:tbl_)?" + re.escape(match[0]) + r"(?:-(?:row|typed-dimension-btn)-\d+)?", token):
                         _fail("AMBIGUOUS", "ROLE_CONFLICT", "ROLE_TOKEN_SYNTAX")
                     if token.startswith("tbl_") and elem is not t:
@@ -543,7 +622,9 @@ def _structure(raw, lex, elems, indexes, config):
                 _fail("AMBIGUOUS", "UNASSIGNED_REPORT_REGION", "NESTED_TABLE", span=(node.start,node.end))
         if _classes(elem) & {"financial-table", "financial-header-table"} and elem not in outer_set:
             _fail("AMBIGUOUS", "COMPETING_REPORT_ANCHOR", "NESTED_FINANCIAL_CONTAINER")
-    family = next((k for k,v in FAMILIES.items() if tuple(roles) == v), None)
+    if archive_profile and tuple(roles) == _FINANCE_ROLES:
+        _fail("UNSUPPORTED", "UNSUPPORTED_TEMPLATE", "FINANCE_ROLE_SEQUENCE")
+    family = _role_family(tuple(roles), config)
     if family is None:
         _fail("AMBIGUOUS", "ROLE_CONFLICT", "ROLE_SEQUENCE")
     evidence = []

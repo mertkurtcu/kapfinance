@@ -31,7 +31,7 @@ from ._insurance_statement import (
     _BALANCE_SHEET as _INSURANCE_BALANCE, _CASH_FLOW_STATEMENT as _INSURANCE_CASH,
     _INCOME_STATEMENT as _INSURANCE_INCOME,
 )
-from .enumeration import EnumerationConfig, FAMILIES, Status, enumerate_source
+from .enumeration import EnumerationConfig, EvidenceKind, FAMILIES, IssueCode, Status, _ARCHIVE_CONFIG, enumerate_source
 from .metadata import MetadataConfig, PeriodKind, extract_metadata
 from .models import Scope
 from .source import SourceDescriptor, ingest_bytes
@@ -44,6 +44,7 @@ _LAYOUTS = {layout.role: layout for layout in (
     _GENERAL_BALANCE, _GENERAL_INCOME, _GENERAL_CASH, _BANK_BALANCE, _BANK_OFF_BALANCE,
     _BANK_INCOME, _BANK_OCI, _BANK_CASH, _INSURANCE_BALANCE, _INSURANCE_INCOME, _INSURANCE_CASH,
 )}
+_EQUITY_ROLES = {roles[-1] for roles in FAMILIES.values()}
 
 
 @dataclass(frozen=True)
@@ -223,19 +224,25 @@ def _validate_member(report: _Report, root: Path, member: _Member,
     stage = "enumeration"
     try:
         enumeration = enumerate_source(source)
+        if any(issue.code in (IssueCode.ROLE_CONFLICT, IssueCode.INCOMPLETE_STATEMENT_PAIR)
+               for issue in enumeration.interpretation.diagnostics):
+            enumeration = enumerate_source(source, config=_ARCHIVE_CONFIG)
         catalog.store_enumeration(uuid4(), enumeration)
         interpretation = enumeration.interpretation
         summary.coverage["enumeration_status"][interpretation.status.value] += 1
         if interpretation.status is not Status.COMPLETE:
             for diagnostic in interpretation.diagnostics:
-                report.note("unsupported_layout", "enumeration_" + diagnostic.code.value.lower())
+                category = "ambiguous_source" if interpretation.status is Status.AMBIGUOUS else "unsupported_layout"
+                detail = diagnostic.detail_code or diagnostic.code.value
+                report.note(category, "enumeration_" + detail.lower())
             return
         stage = "enumeration_evidence"
         tables = statement_rows(raw, interpretation)
         family = interpretation.family
         summary.reports["enumerated"] += len(interpretation.boundaries)
         summary.coverage["sector"][family.value] += 1
-        roles = FAMILIES[family]
+        roles = tuple(evidence.literal for evidence in interpretation.evidence
+                      if evidence.kind is EvidenceKind.STATEMENT_ROLE)
         report.expected = len(roles)
         summary.coverage["expected_roles"].update(roles)
         summary.coverage["statement_stages"]["enumerated"] += len(roles)
@@ -273,11 +280,14 @@ def _validate_member(report: _Report, root: Path, member: _Member,
     report.note("reconciliation_unavailable", "cross_statement.measurement_basis_unestablished")
     for role in roles:
         try:
-            if role == roles[-1]:
+            if role in _EQUITY_ROLES:
                 result = parse_equity_statement(source, interpretation, snapshot, verified_source=verified_source)
-            else:
+            elif role in _LAYOUTS:
                 result = parse_statement(source, interpretation, snapshot, _LAYOUTS[role],
                                          verified_source=verified_source)
+            else:
+                report.note("unsupported_layout", role + "_statement_parser_unavailable")
+                continue
             if result.presentation.role_raw != role or result.metadata != snapshot or result.capture != source.capture:
                 report.note("parser_defect", role + "_statement_identity")
                 continue

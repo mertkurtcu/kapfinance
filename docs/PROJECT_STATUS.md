@@ -23,6 +23,22 @@ Reconciliation matched 8,582 equations exactly and found zero arithmetic discrep
 
 The pilot establishes coverage for these four reporting periods and the configured rules on admitted layouts. It leaves the 31 unenumerated layouts, typed denomination, and cross-statement measurement basis open. The 11 focused tests passed. The [archive validator guide](ARCHIVE_VALIDATION.md) describes the input contract and how to triage findings.
 
+### Phase 2G coverage follow-up
+
+| Original diagnostic | Source finding | Reports |
+| --- | --- | ---: |
+| Role conflict | General-company income and OCI in two separately paired statements | 17 |
+| Role conflict | Participation-bank role sequence | 2 |
+| Role conflict | Alternate banking role sequence | 1 |
+| Role conflict | Finance-company role sequence | 4 |
+| Incomplete statement pair | Empty physical equity-header row covered by rowspans, including three split general-company layouts | 7 |
+
+The archive profile requires an exact reviewed role sequence and original statement anchors. Equity header continuation requires proof of slot coverage through the empty row. The row keeps its original ordinal and source span. The original profile and its replay contract remain available, including for the original rejected interpretations.
+
+The targeted rerun recovered 27 of the 31 report enumerations and metadata snapshots, bringing the recorded pilot coverage to 96 of 100. The recovered reports added 136 physical statements. Existing parsers read 78 of those statements and verified source evidence and bindings for 54,074 cells. Extraction succeeded for 77 statements. Four title-only cells with empty display text in one balance sheet remained unresolved. The other 58 statements have source-backed enumeration and metadata with no admitted cell parser for their raw roles. Four structurally complete finance-company reports remain unsupported. The rerun recorded zero ambiguous sources and zero parser or catalog defects among the 31 cases.
+
+The three originally flagged reports contained nine conflicts in general-company income, five in insurance income and two in general-company equity. All 16 had numeric display and title values with the same sign and different magnitudes. The values did not match the tested powers-of-1,000 scaling or direct rounding and truncation comparisons at the visible precision. The source bytes establish both literals. The reported amount stays missing for each conflict.
+
 ## Phase 2E closure
 
 Phase 2E was formally accepted and merged through PR #5 at `dc9e8813f38e305e01b57cd575c58855a1bcdc8b`. The merged scope covers the three internal insurance statement parsers. Phase 2F starts from this commit on `feature/phase-2f-equity-dimensions`.
