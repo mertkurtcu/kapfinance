@@ -113,6 +113,12 @@ The internal `parse_banking_oci_statement` entry point reads `banks_role_420005`
 
 The internal `parse_banking_cash_flow_statement` entry point reads `banks_role_510007` with the sampled two-column duration grid. It preserves the original banking, investing and financing headings and the distinct reported exchange-rate and inflation-effect rows when present. It keeps the net movement and opening and closing cash rows in their reported column contexts. The [banking OCI and cash flow validation record](PROJECT_STATUS.md#phase-2d-banking-oci-and-cash-flow-validation) documents the within-column checks and sample limits.
 
+### Phase 2F statement of changes in equity
+
+The internal `parse_equity_statement` entry point reads the enumerated general-company, bank or insurance equity role. The source period cell's `rowspan` establishes its row block. Each aligned value exposes that period context and an ordered column dimension path, including blank subtotal headers and collapsed group subtotals. Header cells, account and movement labels, notes and amounts retain exact decoded text and byte-span evidence. Raw header attributes and the reported value-column markers provide the column bindings.
+
+Each filing retains its own capture, statement scope, reporting currency and scale. The opening, adjustment, restated opening and closing rows remain distinct. Movement descriptions use the original account labels. Unproven row or column layouts, including rows shifted by an unexpected `rowspan`, leave the affected value bindings unresolved and retain the physical cells. Within-block reconciliation uses the reported units and requires every operand. Source discrepancies remain as filed, with exact signed residuals recorded separately in the [final integration record](PROJECT_STATUS.md#phase-2f-final-integration). Cross-period and cross-filing IAS 29 measurement-basis comparability remains unverified.
+
 ## 6. Filing versions, scope, inflation and restatements
 
 Examples: AKBNK 1688323 consolidated and 1688326 unconsolidated; AGESA 1687702 unconsolidated and 1687704 consolidated; ADB-ADBNK 1700868 unconsolidated and 1700870 consolidated. All respective pairs are 2026 Q3. Do not label either as duplicate or choose first. A1CAP-ACP 1298196 was unconsolidated in 2024 Q1; 1690050 is consolidated in 2026 Q3. Historical scope is not a company-level constant.

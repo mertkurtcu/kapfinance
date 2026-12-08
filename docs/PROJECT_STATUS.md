@@ -1,6 +1,46 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2D closed. Phase 2E final integration complete.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2E closed. Phase 2F final integration complete.
+
+## Phase 2E closure
+
+Phase 2E was formally accepted and merged through PR #5 at `dc9e8813f38e305e01b57cd575c58855a1bcdc8b`. The merged scope covers the three internal insurance statement parsers. Phase 2F starts from this commit on `feature/phase-2f-equity-dimensions`.
+
+## Phase 2F equity statement validation
+
+All 24 frozen reports matched their original RAR members byte for byte and matched the frozen member SHA-256 records. The independent standard-library HTML reader traced the source header parent tokens, matched every physical value marker and compared labels, notes, byte spans and hashes, exact amounts and blanks, period blocks, header paths, presentation currency, scale and scope. All 48 period blocks matched. There were zero parser mismatches and zero layout issues in the sample.
+
+| Sector | Reports | Matched cells / source cells | Numeric | Blank | Explicit zero |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| General companies | 10 | 19,468 / 19,468 | 14,004 | 5,464 | 12,389 |
+| Banks | 10 | 5,848 / 5,848 | 4,329 | 1,519 | 3,170 |
+| Insurance companies | 4 | 1,664 / 1,664 | 1,536 | 128 | 1,187 |
+
+Reconciliation compared exact reported units within each row block. The checks used opening adjustments, restated opening balances, movement subtotals where the layout supplies them, closing balances, and reported equity attributable to owners plus non-controlling interests. An equation was unavailable when any required operand was blank. Rollforwards used reported restated openings and counted each movement subtotal once.
+
+| Sector | Rollforward exact / differences / unavailable | All equations exact / differences / unavailable |
+| --- | ---: | ---: |
+| General companies | 400 / 0 / 228 | 2,078 / 4 / 1,050 |
+| Banks | 235 / 1 / 108 | 1,193 / 6 / 517 |
+| Insurance companies | 96 / 0 / 8 | 352 / 0 / 88 |
+
+Four general-company ownership splits had offsetting profit and OCI differences within their respective blocks. One comparative bank block had five ownership-split differences with explicit zero attribution operands and a separate total-equity rollforward residual of three reported units. All ten differences were present in the source values. The checks cover the frozen layouts and establish arithmetic within individual blocks. Cross-block, cross-statement and cross-filing measurement-basis comparability, including IAS 29, remains unverified. The 124 focused tests passed.
+
+### Phase 2F final integration
+
+The review covered shared source replay, Decimal and blank handling, header parentage, source column markers, row-block spans and evidence bindings. It found a layout defect where an unexpected `rowspan` could shift later physical rows while leaving their bindings intact. Overlapped rows now retain their source values and evidence with unresolved cell bindings. A period anchor under an earlier span cannot establish a new block. Synthetic regressions cover a spanning data cell and invalid period spans.
+
+The targeted source review reproduced all ten differences from two byte-verified original archive members. It matched the exact Decimal operands and source titles to the parser's cell byte spans, period blocks and component paths. Residuals below use the displayed units and the convention reported total less the sum of its operands.
+
+| Classification | Count | Original-source finding |
+| --- | ---: | --- |
+| General-company ownership attribution | 4 | In one consolidated report, total equity less parent-attributable equity and non-controlling interests yielded +78 for profit and −78 for OCI in the comparative block, and +98 and −98 in the current block. The differences offset within each block. The report uses millions of TRY. |
+| Bank ownership attribution | 5 | The comparative block of one unconsolidated report explicitly presents zero in both attribution columns while reporting nonzero totals for opening, adjusted opening, comprehensive income, other equity changes and closing. The report uses thousands of TRY. |
+| Bank total-equity rollforward | 1 | The comparative total-equity closing balance was three reported units lower than adjusted opening plus the reported top-level movements. The equation includes the profit-distribution subtotal once and uses thousands of TRY. |
+
+The discrepancies remain as filed. The source establishes the arithmetic and leaves the causes unresolved. The reconciliation applies within individual period blocks. Archived layouts outside the frozen sample and measurement-basis comparability across periods or statements remain unverified.
+
+The full source suite passed 1,225 tests on Windows with Python 3.14. The freshly built wheel passed the same 1,225 tests in a separate environment outside the checkout. Installed package identity and dependency consistency also passed.
 
 ## Phase 2D closure
 
