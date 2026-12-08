@@ -10,7 +10,9 @@ Phase 2C is complete and merged through PR #3 at accepted `main` HEAD `9427e32bb
 
 Phase 2D is complete and merged through PR #4 at accepted `main` HEAD `996b34a48c00ada83701944bde48252ebe630f74`. See the [Phase 2D closure record](PROJECT_STATUS.md#phase-2d-closure).
 
-Phase 2E is complete and merged through PR #5 at accepted `main` HEAD `dc9e8813f38e305e01b57cd575c58855a1bcdc8b`. See the [Phase 2E closure record](PROJECT_STATUS.md#phase-2e-closure). Phase 2F covers the internal equity statements for general companies, banks and insurance companies.
+Phase 2E is complete and merged through PR #5 at accepted `main` HEAD `dc9e8813f38e305e01b57cd575c58855a1bcdc8b`. See the [Phase 2E closure record](PROJECT_STATUS.md#phase-2e-closure).
+
+Phase 2F is complete and merged through PR #6 at accepted `main` HEAD `74c42f91ded9964098895be3758e0abc088b79a8`. Phase 2G adds the [internal archive validation CLI](ARCHIVE_VALIDATION.md) and starts with a bounded pilot of previously unvalidated reports. A full archive run remains pending.
 
 ## Historical accelerated Phase 2B plan
 

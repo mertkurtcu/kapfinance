@@ -1,6 +1,27 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2E closed. Phase 2F final integration complete.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2F closed. Phase 2G pilot validation.
+
+## Phase 2F closure
+
+Phase 2F was formally accepted and merged through PR #6 at `74c42f91ded9964098895be3758e0abc088b79a8`. The merged scope covers internal statements of changes in equity for general companies, banks and insurance companies, including source-backed row blocks and column dimensions. Phase 2G starts from this commit on `feature/phase-2g-archive-validation`.
+
+## Phase 2G archive pilot
+
+The pilot selected 100 unique members of the original SHA-256-pinned RAR. Selection used a fixed SHA-256 ordering of member locators within filename-based sector and nominal period strata, with one member per issuer group within each stratum. The 24 frozen references were excluded by locator and digest. All 100 extracted copies matched the original member SHA-256 and byte count and passed the catalog source round trip. The selection manifest is retained outside Git. The table uses source-verified sector and nominal period metadata.
+
+| Enumerated sector | 2025 Q4 | 2026 Q1 | 2026 Q2 | 2026 Q3 | Reports | Statements |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| General companies | 7 | 8 | 10 | 7 | 32 | 128 |
+| Banks | 5 | 4 | 5 | 7 | 21 | 126 |
+| Insurance companies | 4 | 4 | 4 | 4 | 16 | 64 |
+| Total | 16 | 16 | 19 | 18 | 69 | 318 |
+
+Enumeration stopped on 24 role conflicts and seven incomplete statement pairs. All 318 enumerated statements had verified source evidence, context bindings, currency, scale and scope. Extraction completed without value conflicts for 315 statements, including every statement in 66 filings. The 154,392 physical cells included 72,098 numeric values, 32,365 explicit zeros within those numeric values, 82,278 blanks and 16 display/title conflicts. The pilot found no parser defects in its checked layouts. The statement-level monetary scale did not establish a denomination for 596 typed cells. One nominal period differed from the observed coverage-end calendar bucket.
+
+Reconciliation matched 8,582 equations exactly and found zero arithmetic discrepancies. Of 3,015 unavailable checks, 69 were cross-statement checks without evidence of a common measurement basis. Missing, blank, ambiguous or unverified operands prevented the remaining checks. The targeted cash-flow replay included the separate inflation effect shown between opening and closing cash, resolving the first pass's incomplete equation. Of 138 cash bridges, 126 matched exactly and 12 had a blank operand. The 16 display/title discrepancies came from three reports and remain as filed.
+
+The pilot establishes coverage for these four reporting periods and the configured rules on admitted layouts. It leaves the 31 unenumerated layouts, typed denomination, and cross-statement measurement basis open. The 11 focused tests passed. The [archive validator guide](ARCHIVE_VALIDATION.md) describes the input contract and how to triage findings.
 
 ## Phase 2E closure
 

@@ -1,6 +1,6 @@
 """Shared cell-level parser for supported financial statements."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import Enum
 import re
@@ -355,16 +355,36 @@ def _section_heading(
     return current
 
 
+@dataclass(frozen=True)
+class _VerifiedStatementSource:
+    """Proof and original acquisition shared by statement reads of one capture."""
+
+    source: IngestedSource
+    enumeration: EnumerationInterpretation
+    metadata: MetadataInterpretation
+    acquisition: Acquisition = field(init=False)
+
+    def __post_init__(self) -> None:
+        verify_source_metadata(self.source, self.enumeration, self.metadata)
+        object.__setattr__(self, "acquisition", Acquisition(
+            self.source, self.enumeration, self.metadata.config))
+
+
 def _statement_source(
     source: IngestedSource, enumeration: EnumerationInterpretation,
-    metadata: MetadataInterpretation, layout: StatementLayout,
+    metadata: MetadataInterpretation, layout: StatementLayout, *,
+    verified_source: Optional[_VerifiedStatementSource] = None,
 ) -> Tuple[Acquisition, StatementPresentation, Tuple[_Element, ...]]:
     """Replay upstream proofs and locate the exact statement by byte span."""
-    verify_source_metadata(source, enumeration, metadata)
+    if verified_source is None:
+        verified_source = _VerifiedStatementSource(source, enumeration, metadata)
+    elif (verified_source.source is not source or verified_source.enumeration is not enumeration
+          or verified_source.metadata is not metadata):
+        raise ValueError("Statement inputs differ from the verified source")
+    acquisition = verified_source.acquisition
     presentation = next((item for item in metadata.statements if item.role_raw == layout.role), None)
     if presentation is None:
         raise ValueError(f"Expected an enumerated {layout.family_name} {layout.name}")
-    acquisition = Acquisition(source, enumeration, metadata.config)
     table = next(element for element in acquisition.root.xpath("./body/table")
                  if acquisition.span(element) == presentation.statement_span)
     return acquisition, presentation, tuple(table.xpath("./tbody/tr"))
@@ -372,10 +392,12 @@ def _statement_source(
 
 def parse_statement(
     source: IngestedSource, enumeration: EnumerationInterpretation,
-    metadata: MetadataInterpretation, layout: StatementLayout,
+    metadata: MetadataInterpretation, layout: StatementLayout, *,
+    verified_source: Optional[_VerifiedStatementSource] = None,
 ) -> GeneralStatement:
     """Replay upstream proofs and read the selected statement in source order."""
-    acquisition, presentation, rows = _statement_source(source, enumeration, metadata, layout)
+    acquisition, presentation, rows = _statement_source(
+        source, enumeration, metadata, layout, verified_source=verified_source)
     headers, columns = _column_contexts(acquisition, rows, presentation, layout)
     issues = []
     if not headers:

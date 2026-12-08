@@ -1,0 +1,35 @@
+# Archive validation
+
+Run the internal validator against an ordered manifest of extracted archive members. The default limit is 100 manifest records. To make a repeatable pilot, pin the original archive, exclude previously validated locators and digests, and select a fixed order across the available sectors and periods. Sector and period coverage in the results comes from independently checked enumeration and source-backed report metadata.
+
+```console
+python -m kapfinance._archive_validation --root /private/extracted --manifest /private/pilot.jsonl --namespace original-archive-v1 --limit 100
+```
+
+Each UTF-8 JSON Lines record has these fields. The example uses a synthetic locator and digest.
+
+```json
+{"path":"sector/sample.xls","locator":"original/folder/sample.xls","occurrence":0,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","size":1234}
+```
+
+- Set `sha256` and `size` from the original member bytes. A digest generated from the same extracted copy under review cannot independently establish original archive identity.
+- Set `path` relative to `--root` and `locator` to the exact archive member locator. If two members share a locator, give each a distinct extracted path and preserve its zero-based occurrence. Use a stable `--namespace` for the original archive.
+- Keep the manifest and extracted files private. The CLI uses an automatically removed local SQLite catalog. Its disk usage grows with the number of examined members. It reads one manifest record and one member at a time, with a 16 KiB line cap and the enumeration profile's 8 MiB member cap.
+
+The JSON output contains aggregate report counts, statement roles, verified cells, nominal periods, and fixed diagnostic codes. Findings can overlap. Statement evidence and extraction counts are measured separately from unresolved presentation metadata and reconciliation. A value can be verified as an explicit zero only when the source has a numeric zero. A blank has no reported amount.
+
+The catalog verifies replay against the stored source bytes. A separate standard-library HTML reader checks statement and cell spans, value literals and titles, amounts, missing values, context evidence, and physical bindings. Presentation currency, scale, scope, and reporting dates use the existing source-backed metadata rules. Typed per-share denominations remain unresolved when the statement's monetary units do not apply.
+
+Reconciliation runs the configured equations within a verified source context on exact reported operands. It records missing or ambiguous captions, blank operands, unverified values, and unresolved presentation separately. A difference is an arithmetic discrepancy in the reported values. Cross-statement reconciliation is unavailable when the evidence does not establish a common measurement basis. Coverage applies to the configured equations and evidenced layouts.
+
+Exit status is `0` for a nonempty run without hard findings, `1` for an empty run or a source identity failure, catalog failure, parser defect, or source discrepancy, and `2` for an invocation or input setup error. Inspect the aggregate coverage for unsupported layouts and unresolved metadata, which can occur in a run with exit status `0`.
+
+| Finding | Triage |
+| --- | --- |
+| `source_identity_failure` | Check the original archive member, manifest digest and extracted copy before interpreting the report. |
+| `catalog_failure` | Inspect the failed source round trip or interpretation replay. |
+| `unsupported_layout` | Review the indicated enumeration blocker, statement grid, row format or value syntax against the original source. |
+| `unresolved_metadata` | Inspect the cited presentation or period cues. Preserve unresolved fields and typed denominations as missing. |
+| `parser_defect` | Reproduce the role or evidence category on an authorized private copy and add a minimal synthetic regression. |
+| `source_discrepancy` | Check the original displayed and title values or the reported operands. Preserve the filing as submitted. |
+| `reconciliation_unavailable` | Review the named rule and missing evidence or operand before comparing amounts. |

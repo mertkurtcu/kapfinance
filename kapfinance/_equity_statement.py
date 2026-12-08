@@ -9,7 +9,7 @@ from lxml.etree import _Element
 
 from ._general_statement import (
     _LABEL, _VALUE, CellEvidence, ColumnDimension, DimensionHeader, GeneralStatement,
-    LayoutIssue, StatementLayout, StatementRow, _ValueColumn, _cell_evidence,
+    LayoutIssue, StatementLayout, StatementRow, _ValueColumn, _VerifiedStatementSource, _cell_evidence,
     _parse_row, _statement_source,
 )
 from ._metadata_evidence import Acquisition
@@ -231,7 +231,7 @@ def _overlapped_rows(
 
 def parse_equity_statement(
     source: IngestedSource, enumeration: EnumerationInterpretation,
-    metadata: MetadataInterpretation,
+    metadata: MetadataInterpretation, *, verified_source: Optional[_VerifiedStatementSource] = None,
 ) -> EquityStatement:
     """Read the enumerated sector's equity role using the shared amount reader."""
     roles = [item.role_raw for item in metadata.statements if item.role_raw in _ROLES]
@@ -239,7 +239,8 @@ def parse_equity_statement(
         raise ValueError("Expected one enumerated statement of changes in equity")
     layout = StatementLayout(roles[0], "statement of changes in equity", PeriodKind.DURATION, (),
                              row_block_periods=True)
-    acquisition, presentation, rows = _statement_source(source, enumeration, metadata, layout)
+    acquisition, presentation, rows = _statement_source(
+        source, enumeration, metadata, layout, verified_source=verified_source)
     depth = _header_depth(acquisition, rows)
     columns = _dimensions(acquisition, rows[1:depth])
     issues = [] if columns else [LayoutIssue.UNSUPPORTED_HEADER_GRID]
