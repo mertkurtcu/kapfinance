@@ -1,6 +1,19 @@
 # Kapfinance — Prioritized roadmap
 
-29 November 2026 | Proposed; scope is financial data infrastructure only.
+Updated 8 December 2026. The accelerated Phase 2B plan below supersedes earlier Phase 2B authorization entries.
+
+## Accelerated Phase 2B plan
+
+Phase 2B.3B was formally accepted on 7 December 2026 at `2dcd8011608257538843588342806e27037b0035`. Management recorded 1,138 passing source tests, 1,138 passing installed-wheel tests, and 24/24 passing CI jobs.
+
+Phase 2B.4 is authorized. Use standard-library SQLite with internal BLOB storage as the conditional production backend. Extended comparative backend research has ended. Develop in small production increments and verify each with focused tests.
+
+1. Persist exact original bytes and independent captures with a versioned schema, atomic writes, idempotent replay, and explicit conflicts.
+2. Persist source-verified enumeration and metadata interpretations in a separate transaction. Enforce mapping and snapshot compatibility against stored records and retain conflicting interpretations for review.
+
+The eventual `Company`, `Report`, and `Catalog` API remains a separate milestone. The later archive-validation and merge gates remain separate.
+
+## Historical roadmap
 
 P0 = correctness/provenance or prerequisite; P1 = essential product quality; P2 = later optimization. Phases are gates, not calendar promises. A phase is complete only when its acceptance criteria are demonstrated.
 

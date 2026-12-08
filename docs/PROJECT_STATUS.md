@@ -1,6 +1,16 @@
 # Kapfinance — Project status
 
-**As of 5 December 2026** | Source baseline 1.1.10 | Phase 2A merged and accepted. Phase 2B.0 architecture approved with amendments; Phase 2B.1 authorized only. Historical status entries below are retained; see the latest addenda.
+**As of 8 December 2026** | Package version 1.1.10 | Phase 2B.3B accepted and Phase 2B.4 authorized.
+
+## Phase 2B.3B closure and Phase 2B.4 status
+
+Management formally accepted Phase 2B.3B on 7 December 2026 at `2dcd8011608257538843588342806e27037b0035`, with 1,138 source tests, 1,138 installed-wheel tests, and 24/24 CI jobs passing. This closes the earlier candidate verification and approval gates.
+
+The accelerated plan authorizes Phase 2B.4 and selects SQLite with internal BLOB storage as the conditional production backend. Extended comparative research has ended. The first increment adds schema v1 and internal source persistence. It stores exact bytes once per SHA-256, preserves independent immutable capture records, commits each source and capture atomically, and rejects conflicting retries. Reads revalidate record identities and stored bytes.
+
+The next increment is transactional persistence for source-verified enumeration and metadata, with durable mapping and snapshot conflict handling. Schema migration, the public catalog API, and archive-wide validation are outside the first increment.
+
+## Historical status
 
 | Area | Status | Evidence / next action |
 |---|---|---|
