@@ -3,18 +3,22 @@
 from dataclasses import replace
 from decimal import Decimal
 from hashlib import sha256
+import re
 
 import pytest
 
-from kapfinance._account_registry import REGISTRIES, REGISTRY_V1
+from kapfinance._account_registry import REGISTRIES, REGISTRY_V1, REGISTRY_V1_1
 from kapfinance._archive_validation import _LAYOUTS
 from kapfinance._general_statement import ValueStatus, parse_statement
 from kapfinance._insurance_statement import parse_insurance_income_statement
 from kapfinance._standardization import MappingStatus, standardize_statement
-from kapfinance.enumeration import FAMILIES, Family, _CELL_ARCHIVE_CONFIG, _FINANCE_ROLES, enumerate_source
-from kapfinance.metadata import PeriodKind, Qualifier, extract_metadata
+from kapfinance.enumeration import (
+    FAMILIES, Family, _CELL_ARCHIVE_CONFIG, _FINANCE_ROLES, _PARTICIPATION_ROLES, enumerate_source,
+)
+from kapfinance.metadata import PeriodKind, PeriodRelation, Qualifier, extract_metadata
 from test_balance_sheet import _parse as parse_balance, _report as balance_report
 from test_banking_balance_sheet import _heading as bank_heading, _report as bank_report, _row as bank_row
+from test_equity_statement import _parse as parse_equity, _report as equity_report
 from test_income_statement import (
     _cumulative, _heading, _parse as parse_income, _report as income_report, _row, _typed_row,
 )
@@ -42,7 +46,7 @@ def test_bilingual_balance_labels_preserve_exact_source_context_and_maturity():
     original = parse_balance(raw)
     result = standardize_statement(original)
     cash, current, noncurrent, unknown = result.rows
-    assert REGISTRIES[result.registry_version] is REGISTRY_V1
+    assert REGISTRIES[result.registry_version] is REGISTRY_V1_1
     assert cash.original.label.raw_text == " Nakit ve Nakit Benzerleri "
     assert cash.mapping.account.label_en == "Cash and cash equivalents"
     assert cash.mapping.account.label_tr == "Nakit ve nakit benzerleri"
@@ -92,6 +96,9 @@ def test_registry_versions_and_ambiguous_candidates_are_order_independent():
     assert ambiguous.candidate_account_ids == ("assets.cash_equivalents", "assets.total")
     assert len(ambiguous.rule_ids) == 2 and ambiguous.registry_version != released.registry_version
     assert released == standardize_statement(statement)
+    original = standardize_statement(statement, registry=REGISTRIES["1.0.0"])
+    assert original.rows[0].mapping.account == released.rows[0].mapping.account
+    assert original.registry_version != released.registry_version
     with pytest.raises(ValueError, match="Invalid account rule"):
         replace(REGISTRY_V1, rules=(rule, rule))
 
@@ -157,7 +164,8 @@ def test_finance_roles_are_distinct_and_keep_all_reported_dimension_cells():
     capture = source(raw)
     enumeration = enumerate_source(capture, config=_CELL_ARCHIVE_CONFIG).interpretation
     metadata = extract_metadata(capture, enumeration).interpretation
-    result = standardize_statement(parse_statement(capture, enumeration, metadata, _LAYOUTS[_FINANCE_ROLES[0]]))
+    statement = parse_statement(capture, enumeration, metadata, _LAYOUTS[_FINANCE_ROLES[0]])
+    result = standardize_statement(statement)
     assert result.family is Family.FINANCE
     row, = result.rows
     assert row.mapping.account.account_id == "finance.assets.factoring_receivables"
@@ -166,6 +174,10 @@ def test_finance_roles_are_distinct_and_keep_all_reported_dimension_cells():
         (Qualifier.TC, Qualifier.FC, Qualifier.Total) * 2)
     assert [f.reported_amount for f in facts] == [Decimal(1), Decimal(2), Decimal(3), None, Decimal(0), Decimal(0)]
     assert all(f.original.dimension_context.parent_period_evidence_id == f.original.context.evidence_id for f in facts)
+    broken = replace(row.original, values=(replace(facts[0].original, dimension_context=None), *row.original.values[1:]))
+    unresolved = standardize_statement(replace(statement, rows=(broken,)))
+    assert unresolved.rows[0].mapping.reason == "unresolved_dimension_context"
+    assert next(unresolved.observations()).reported_amount == Decimal(1)
 
 
 def test_historical_filing_values_and_unknown_presentation_stay_separate():
@@ -184,3 +196,63 @@ def test_historical_filing_values_and_unknown_presentation_stay_separate():
     assert first.statement.metadata.report_metadata.snapshot_key != second.statement.metadata.report_metadata.snapshot_key
     assert (first.reported_amount, second.reported_amount) == (Decimal(11), Decimal(12))
     assert (first.monetary_scale, second.monetary_scale, second.currency) == (1000, None, None)
+
+
+def test_competing_source_rows_in_one_account_context_remain_conflicting():
+    statement = parse_balance(balance_report(
+        role_heading(_BALANCE, 3, "CURRENT ASSETS"),
+        _balance_row(4, "Cash and cash equivalents", "1", ""),
+        _balance_row(6, "Cash and cash equivalents", "3", "0"),
+    ))
+    rule, = REGISTRY_V1_1.by_locator[(Family.GENERAL, _BALANCE, "4")]
+    registry = replace(REGISTRY_V1_1, version="2.0.0-test", rules=(rule, replace(rule, row_token="6")))
+    result = standardize_statement(statement, registry=registry)
+    assert all(row.mapping.status is MappingStatus.CONFLICTING and row.mapping.account is None
+               and row.mapping.candidate_account_ids == ("assets.cash_equivalents",)
+               and row.mapping.reason == "competing_rows_for_account_context" for row in result.rows)
+    assert [obs.reported_amount for obs in result.observations()] == [Decimal(1), None, Decimal(3), Decimal(0)]
+
+
+@pytest.mark.parametrize(("family", "tokens"), (
+    (Family.GENERAL, (9, 39, 43, 73)),
+    (Family.BANKS, (6, 22, 26, 42)),
+    (Family.INSURANCE, (5, 20, 24, 39)),
+))
+def test_equity_accounts_keep_opening_closing_blocks_and_column_dimensions(family, tokens):
+    def parse(locators):
+        rule_tokens = dict(zip((5, 8, 11, 14), locators))
+        return parse_equity(re.sub(
+            rb"-row-(\d+) data-input-row",
+            lambda match: f'-row-{rule_tokens.get(int(match[1]), 200 + int(match[1]))} data-input-row'.encode(),
+            equity_report(family),
+        ))
+
+    result = standardize_statement(parse(tokens))
+    rows = [row for row in result.rows if row.mapping.status is MappingStatus.MAPPED]
+    assert [r.mapping.account.account_id for r in rows] == ["equity.opening", "equity.closing"] * 2
+    assert [r.original.row_block_context.relation for r in rows] == [
+        PeriodRelation.PREVIOUS, PeriodRelation.PREVIOUS, PeriodRelation.CURRENT, PeriodRelation.CURRENT,
+    ]
+    facts = [o for o in result.observations() if o.row is rows[0]]
+    assert [o.original.column_dimension.source_index for o in facts] == ["4", "7", "8", "10"]
+    assert facts[1].reported_amount is None and facts[2].reported_amount == Decimal(0)
+    switched = standardize_statement(parse((*tokens[2:], *tokens[:2])))
+    assert [r.mapping.status for r in switched.rows if r.mapping.rule_ids] == [MappingStatus.CONFLICTING] * 4
+
+
+def test_participation_funds_require_their_own_role_and_caption():
+    role = FAMILIES[Family.BANKS][0]
+    row = bank_row("1", "2", "3", "1", "2", "3").replace(f"{role}-row-3", f"{role}-row-51")
+    raw = bank_report(bank_heading("LIABILITY AND EQUITY ITEMS"), row.replace("Loans &amp; advances", "FUNDS COLLECTED"))
+    for canonical, variant in zip(FAMILIES[Family.BANKS], _PARTICIPATION_ROLES):
+        raw = raw.replace(canonical.encode(), variant.encode())
+
+    def account(raw):
+        capture = source(raw)
+        enumeration = enumerate_source(capture, config=_CELL_ARCHIVE_CONFIG).interpretation
+        metadata = extract_metadata(capture, enumeration).interpretation
+        stmt = parse_statement(capture, enumeration, metadata, _LAYOUTS[_PARTICIPATION_ROLES[0]])
+        return standardize_statement(stmt).rows[0].mapping
+
+    assert account(raw).account.account_id == "bank.liabilities.participation_funds"
+    assert account(raw.replace(b"FUNDS COLLECTED", b"DEPOSITS")).status is MappingStatus.CONFLICTING

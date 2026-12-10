@@ -1,6 +1,14 @@
 # Kapfinance — Project status
 
-**As of 10 December 2026** | Package version 1.1.10 | Phase 2 closed. Phase 3 standardization started.
+**As of 11 December 2026** | Package version 1.1.10 | Phase 2 closed. Phase 3 integrated for manual PR review.
+
+## Phase 3 final integration
+
+The Phase 3 branch implements the internal standardization registry `1.1.0` with 63 bilingual canonical accounts and 255 contextual rules. The release adds core equity and finance cash-flow accounts and covers the reviewed general, holding and bank variants. Competing source rows for the same canonical account and physical statement context retain their candidates and conflicting status. The source and metadata records retain the original amounts, periods, presentation and filing versions.
+
+The final replay covered the 24 frozen reports and 13 targeted members from existing archive evidence. It mapped 9,566 of 51,833 populated cells and assigned accounts to 2,433 of 34,752 blanks. The Phase 2G cumulative aggregate was used to check statement-role coverage. See [release validation](TAXONOMY_DESIGN.md#release-validation) for the denominators and scope.
+
+Windows CPython 3.14 passed 32 focused tests, all 1,286 source tests, and all 1,286 tests against the offline-built wheel installed outside the checkout.
 
 ## Phase 2 closure
 

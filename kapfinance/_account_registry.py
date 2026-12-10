@@ -1,11 +1,11 @@
 """Versioned internal account definitions and source-layout mapping rules."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Mapping, Optional, Tuple
 
-from .enumeration import Family, _REMEDIATION_CONFIG, _role_family
-from .metadata import PeriodKind, ROLE_SEQUENCES, SPACE
+from .enumeration import Family, _ARCHIVE_EQUITY_ROLES, _REMEDIATION_CONFIG, _role_family
+from .metadata import PeriodKind, PeriodRelation, ROLE_SEQUENCES, SPACE
 
 
 @dataclass(frozen=True)
@@ -33,6 +33,7 @@ class AccountRule:
     labels: Tuple[str, ...]
     sections: Tuple[Optional[str], ...]
     preceding: Optional[Tuple[str, str]] = None
+    block_relation: Optional[PeriodRelation] = None
 
     @property
     def rule_id(self) -> str:
@@ -66,7 +67,9 @@ class AccountRegistry:
                     or not rule.row_token.isascii() or not rule.row_token.isdecimal()
                     or not rule.labels or any(not label or label != label.strip(SPACE)
                                               for label in rule.labels)
-                    or not rule.sections):
+                    or not rule.sections
+                    or (rule.role in _ARCHIVE_EQUITY_ROLES) != (rule.block_relation is not None)
+                    or (rule.block_relation is not None and rule.period_kind is not PeriodKind.DURATION)):
                 raise ValueError(f"Invalid account rule {rule.rule_id}")
             ids.add(rule.rule_id)
             locators.setdefault((rule.family, rule.role, rule.row_token), []).append(rule)
@@ -327,4 +330,165 @@ _RULES_V1 = (
 )
 
 REGISTRY_V1 = AccountRegistry("1.0.0", _ACCOUNTS, _RULES_V1)
-REGISTRIES = MappingProxyType({REGISTRY_V1.version: REGISTRY_V1})
+
+_ADDED_ACCOUNTS = (
+    CanonicalAccount("equity.opening", "Opening equity", "Dönem başı özkaynaklar"),
+    CanonicalAccount("equity.restated_opening", "Restated opening equity", "Yeniden düzenlenmiş dönem başı özkaynaklar"),
+    CanonicalAccount("equity.closing", "Closing equity", "Dönem sonu özkaynaklar"),
+    CanonicalAccount("equity.movement.profit", "Equity movement from profit or loss", "Kâr veya zarardan özkaynak değişimi"),
+    CanonicalAccount("equity.movement.comprehensive_income", "Equity movement from total comprehensive income",
+                     "Toplam kapsamlı gelirden özkaynak değişimi"),
+    CanonicalAccount("equity.movement.dividends", "Equity movement from dividends paid", "Ödenen temettülerden özkaynak değişimi"),
+    CanonicalAccount("equity.movement.cash_capital_increase", "Cash capital increase", "Nakit sermaye artırımı"),
+    CanonicalAccount("bank.liabilities.participation_funds", "Participation funds collected", "Toplanan katılım fonları"),
+    CanonicalAccount("bank.income.profit_share", "Profit share income", "Kâr payı gelirleri"),
+    CanonicalAccount("bank.income.profit_share_expense", "Profit share expenses", "Kâr payı giderleri"),
+)
+
+
+def _equity_rules(
+    family: Family, role: str, block_offset: int, entries: Tuple[Tuple[int, str, str], ...],
+) -> Tuple[AccountRule, ...]:
+    """Use reviewed paired block locators and require the original period relation."""
+    return tuple(
+        AccountRule(family, role, str(token + offset), account, _DURATION, (caption,), (None,),
+                    block_relation=relation)
+        for relation, offset in ((PeriodRelation.PREVIOUS, 0), (PeriodRelation.CURRENT, block_offset))
+        for token, account, caption in entries
+    )
+
+
+_GENERAL_EQUITY = (
+    (9, "equity.opening", "Equity at beginning of period"),
+    (15, "equity.restated_opening", "Restated Balances"),
+    (17, "equity.movement.comprehensive_income", "Total Comprehensive Income (Loss)"),
+    (18, "equity.movement.profit", "Profit (loss)"),
+    (26, "equity.movement.dividends", "Dividends Paid"),
+    (39, "equity.closing", "Equity at end of period"),
+)
+_BANK_EQUITY = (
+    (6, "equity.opening", "Equity at beginning of period"),
+    (10, "equity.restated_opening", "Adjusted Beginning Balance"),
+    (11, "equity.movement.comprehensive_income", "Total Comprehensive Income (Loss)"),
+    (12, "equity.movement.cash_capital_increase", "Capital Increase in Cash"),
+    (19, "equity.movement.dividends", "Dividends Paid"),
+    (22, "equity.closing", "Equity at end of period"),
+)
+_INSURANCE_EQUITY = (
+    (5, "equity.opening", "Equity at End of Prior Period"),
+    (7, "equity.restated_opening", "Restated Balance"),
+    (9, "equity.movement.cash_capital_increase", "Cash Capital Increase"),
+    (17, "equity.movement.profit", "Profit (loss) for the Period"),
+    (18, "equity.movement.dividends", "Dividends Paid"),
+    (20, "equity.closing", "Equity at the End"),
+)
+_FINANCE_EQUITY = tuple((token, account, "Cash Capital Increase" if token == 12 else caption)
+                        for token, account, caption in _BANK_EQUITY)
+
+_GENERAL_INCOME_CORE = (
+    (3, "income.commercial_revenue", ("Revenue",)),
+    (4, "income.cost_of_sales", ("Cost of sales",)),
+    (31, "income.gross_profit", ("GROSS PROFIT (LOSS)",)),
+    (59, "income.net_profit", ("PROFIT (LOSS)",)),
+)
+_HOLDING_INCOME_CORE = (
+    (3, "income.commercial_revenue", ("Revenue",)),
+    (16, "income.cost_of_sales", ("Cost of sales",)),
+    (33, "income.gross_profit", ("GROSS PROFIT (LOSS)",)),
+    (61, "income.net_profit", ("PROFIT (LOSS)",)),
+)
+_BANK_VARIANT_CASH_ROLES = ("banks_role_510006", "par-banks_role_510009")
+
+_ADDED_RULES = (
+    *_equity_rules(_GENERAL, "general_role_610000", 34, _GENERAL_EQUITY),
+    *_equity_rules(Family.HOLDING, "holding_role_610000", 34, _GENERAL_EQUITY),
+    *(rule for role in ("banks_role_610003", "banks_role_610002", "par-banks_role_610005")
+      for rule in _equity_rules(_BANK, role, 20, _BANK_EQUITY)),
+    *_equity_rules(_INSURANCE, "insurance_role_610004", 19, _INSURANCE_EQUITY),
+    *_equity_rules(_FINANCE, "finance_role_610006", 20, _FINANCE_EQUITY),
+    *(rule for role in ("general_role_310000", "general_role_310002")
+      for rule in _rules(_GENERAL, role, _DURATION, ("PROFIT (LOSS)",), _GENERAL_INCOME_CORE)),
+    *(rule for role in ("holding_role_310004", "holding_role_310030")
+      for rule in _rules(Family.HOLDING, role, _DURATION, ("PROFIT (LOSS)",), _HOLDING_INCOME_CORE)),
+    *(rule for family, role, token, sections in (
+          (_GENERAL, "general_role_310002", 121, ("OTHER COMPREHENSIVE INCOME",)),
+          (_GENERAL, "general_role_420000", 79, (None,)),
+          (_GENERAL, "general_role_410000", 53, (None,)),
+          (Family.HOLDING, "holding_role_420000", 79, (None,)),
+          (Family.HOLDING, "holding_role_410000", 53, (None,)),
+      ) for rule in _rules(family, role, _DURATION, sections, (
+          (token, "oci.total", ("OTHER COMPREHENSIVE INCOME (LOSS)",)),
+          (token + 1, "comprehensive_income.total", ("TOTAL COMPREHENSIVE INCOME (LOSS)",)),
+      ))),
+    *_rules(_GENERAL, "general_role_510011", _DURATION, (None,), (
+        (2, "cash_flow.operating", ("CASH FLOWS FROM (USED IN) OPERATING ACTIVITIES",)),
+        (32, "cash_flow.investing", ("CASH FLOWS FROM (USED IN) INVESTING ACTIVITIES",)),
+        (74, "cash_flow.financing", ("CASH FLOWS FROM (USED IN) FINANCING ACTIVITIES",)),
+        (119, "cash_flow.cash_opening", ("CASH AND CASH EQUIVALENTS AT THE BEGINNING OF THE PERIOD",)),
+        (121, "cash_flow.cash_closing", ("CASH AND CASH EQUIVALENTS AT THE END OF THE PERIOD",)),
+    )),
+    # These holding locators and captions were witnessed in the reviewed holding exports.
+    *(replace(rule, family=Family.HOLDING, role=rule.role.replace("general_", "holding_", 1),
+              labels=rule.labels[:1], sections=rule.sections[:1])
+      for rule in _RULES_V1 if
+      (rule.role == _GENERAL_BALANCE and rule.account_id in {
+          "assets.cash_equivalents", "assets.total", "liabilities.total", "equity.total", "liabilities_equity.total",
+      }) or (rule.role == "general_role_520003" and rule.account_id in {
+          "cash_flow.operating", "cash_flow.investing", "cash_flow.financing",
+          "cash_flow.cash_opening", "cash_flow.cash_closing",
+      })),
+    *_rules(_BANK, "banks_role_210010", _INSTANT, _ASSETS, (
+        (5, "assets.cash_equivalents", ("Cash and cash equivalents",)),
+        (21, "bank.assets.loans", ("Loans",)),
+        (50, "assets.total", ("TOTAL ASSETS",)),
+    )),
+    *_rules(_BANK, "banks_role_210010", _INSTANT, _BANK_LIABILITIES, (
+        (52, "bank.liabilities.deposits", ("DEPOSITS",)),
+        (83, "equity.total", ("EQUITY",)),
+        (100, "liabilities_equity.total", ("Total equity and liabilities",)),
+    )),
+    *_rules(_BANK, "par-banks_role_210013", _INSTANT, _ASSETS, (
+        (5, "assets.cash_equivalents", ("Cash and cash equivalents",)),
+        (22, "bank.assets.loans", ("Loans",)),
+        (49, "assets.total", ("TOTAL ASSETS",)),
+    )),
+    *_rules(_BANK, "par-banks_role_210013", _INSTANT, _BANK_LIABILITIES, (
+        (51, "bank.liabilities.participation_funds", ("FUNDS COLLECTED",)),
+        (74, "equity.total", ("EQUITY",)),
+        (91, "liabilities_equity.total", ("Total equity and liabilities",)),
+    )),
+    *_rules(_BANK, "banks_role_310016", _DURATION, _BANK_RESULTS, (
+        (3, "bank.income.interest", ("INTEREST INCOME",)),
+        (21, "bank.income.net_interest", ("NET INTEREST INCOME OR EXPENSE",)),
+        (63, "income.net_profit", ("NET PROFIT OR LOSS FOR THE PERIOD",)),
+    )),
+    *_rules(_BANK, "par-banks_role_310019", _DURATION, _BANK_RESULTS, (
+        (3, "bank.income.profit_share", ("PROFIT SHARE INCOME",)),
+        (14, "bank.income.profit_share_expense", ("PROFIT SHARE EXPENSES (-)",)),
+        (64, "income.net_profit", ("NET PROFIT OR LOSS FOR THE PERIOD",)),
+    )),
+    *(replace(rule, role=role) for role in ("banks_role_420004", "par-banks_role_420005")
+      for rule in _RULES_V1 if rule.role == "banks_role_420005"),
+    *(replace(rule, role=role) for role in _BANK_VARIANT_CASH_ROLES
+      for rule in _RULES_V1 if rule.role == "banks_role_510007"),
+    *_rules(_FINANCE, "finance_role_510010", _DURATION, (None,), (
+        (25, "cash_flow.operating", ("Cash flows from (used in) operating activities",)),
+        (46, "cash_flow.cash_change", ("Net Increase (decrease) in cash and cash equivalents",)),
+        (47, "cash_flow.cash_opening", ("Cash and Cash Equivalents at Beginning of the Period",)),
+        (48, "cash_flow.cash_closing", ("Cash and Cash Equivalents at End of the Period",)),
+    )),
+    *_rules(_FINANCE, "finance_role_510010", _DURATION, ("CASH FLOWS FROM (USED IN) INVESTING ACTIVITIES",), (
+        (36, "cash_flow.investing", ("Net cash flows from (used in) investing activities",)),
+    )),
+    *_rules(_FINANCE, "finance_role_510010", _DURATION, ("CASH FLOWS FROM (USED IN) FINANCING ACTIVITIES",), (
+        (44, "cash_flow.financing", ("Net cash flows from (used in) financing activities",)),
+    )),
+)
+
+_RELEASE_ACCOUNTS = tuple(
+    replace(account, label_en="Loans reported as bank assets", label_tr="Banka varlıklarında raporlanan krediler")
+    if account.account_id == "bank.assets.loans" else account
+    for account in _ACCOUNTS
+)
+REGISTRY_V1_1 = AccountRegistry("1.1.0", _RELEASE_ACCOUNTS + _ADDED_ACCOUNTS, _RULES_V1 + _ADDED_RULES)
+REGISTRIES = MappingProxyType({registry.version: registry for registry in (REGISTRY_V1, REGISTRY_V1_1)})

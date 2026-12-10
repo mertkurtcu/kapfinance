@@ -1,16 +1,16 @@
 """Lossless internal account standardization over parsed source observations."""
 
-from collections import Counter
-from dataclasses import dataclass, field
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from enum import Enum
 import re
 from typing import Iterator, Mapping, Optional, Tuple
 
-from ._account_registry import AccountRegistry, AccountRule, CanonicalAccount, REGISTRY_V1
+from ._account_registry import AccountRegistry, AccountRule, CanonicalAccount, REGISTRY_V1_1
 from ._general_statement import AmountCell, CellEvidence, GeneralStatement, StatementRow, _row_number
-from .enumeration import Family, _REMEDIATION_CONFIG, _role_family
-from .metadata import PeriodKind, SPACE
+from .enumeration import Family, _ARCHIVE_QUALIFIED_ROLES, _REMEDIATION_CONFIG, _role_family
+from .metadata import ContextAxis, PeriodKind, SPACE
 
 
 class MappingStatus(str, Enum):
@@ -108,6 +108,12 @@ def _map_row(
                              or (cell.context.period_kind is PeriodKind.DURATION
                                  and cell.context.start is None) for cell in row.values):
         return decision(MappingStatus.UNMAPPED, "unresolved_period_context")
+    if role in _ARCHIVE_QUALIFIED_ROLES and any(
+        cell.dimension_context is None or cell.dimension_context.qualifier is None
+        or cell.dimension_context.parent_period_evidence_id != cell.context.evidence_id
+        for cell in row.values
+    ):
+        return decision(MappingStatus.UNMAPPED, "unresolved_dimension_context")
 
     label = _literal(row.label)
     section = _literal(row.section_heading)
@@ -116,6 +122,11 @@ def _map_row(
     for rule in rules:
         if label not in rule.labels or section not in rule.sections or period_kinds != {rule.period_kind}:
             continue
+        if rule.block_relation is not None:
+            block = row.row_block_context
+            if (block is None or block.axis is not ContextAxis.ROW_BLOCK or block.relation is not rule.block_relation
+                    or any(cell.context != block or cell.column_dimension is None for cell in row.values)):
+                continue
         if rule.preceding is not None:
             anchor_token, anchor_label = rule.preceding
             anchor = anchors.get(anchor_token)
@@ -132,8 +143,30 @@ def _map_row(
     return decision(MappingStatus.MAPPED, "matched_source_layout", matches)
 
 
+def _flag_account_collisions(rows: Tuple[StandardizedRow, ...]) -> Tuple[StandardizedRow, ...]:
+    """Flag competing rows for the same account and physical context in one statement."""
+    contexts = defaultdict(set)
+    for index, row in enumerate(rows):
+        if row.mapping.account is None:
+            continue
+        for cell in row.original.values:
+            key = (
+                row.mapping.account.account_id, cell.context.evidence_id,
+                cell.dimension_context.evidence_id if cell.dimension_context is not None else None,
+                cell.column_dimension.source_index if cell.column_dimension is not None else None,
+            )
+            contexts[key].add(index)
+    collisions = {index for indices in contexts.values() if len(indices) > 1 for index in indices}
+    return tuple(
+        replace(row, mapping=replace(row.mapping, status=MappingStatus.CONFLICTING, account=None,
+                                     reason="competing_rows_for_account_context"))
+        if index in collisions else row
+        for index, row in enumerate(rows)
+    )
+
+
 def standardize_statement(
-    statement: GeneralStatement, *, registry: AccountRegistry = REGISTRY_V1,
+    statement: GeneralStatement, *, registry: AccountRegistry = REGISTRY_V1_1,
 ) -> StandardizedStatement:
     """Apply one account registry to parser output without rewriting source facts."""
     presentation = statement.presentation
@@ -149,4 +182,4 @@ def standardize_statement(
                if token is not None and counts[token] == 1}
     rows = tuple(StandardizedRow(row, _map_row(row, family, role, token, counts, anchors, registry))
                  for row, token in zip(statement.rows, tokens))
-    return StandardizedStatement(statement, registry.version, family, rows)
+    return StandardizedStatement(statement, registry.version, family, _flag_account_collisions(rows))

@@ -1,6 +1,6 @@
 # Kapfinance — Prioritized roadmap
 
-Updated 10 December 2026.
+Updated 11 December 2026.
 
 ## Current milestone
 
@@ -14,7 +14,7 @@ Phase 2E is complete and merged through PR #5 at accepted `main` HEAD `dc9e8813f
 
 Phase 2F is complete and merged through PR #6 at accepted `main` HEAD `74c42f91ded9964098895be3758e0abc088b79a8`.
 
-Phase 2G and Phase 2 are closed after the merge of PR #7 at `e58fca2734d20a04f9363611c6304729b1b19d1c`. Phase 3 starts from that commit with the first internal account-standardization release. See the [Phase 2 closure record](PROJECT_STATUS.md#phase-2-closure) and the [standardization scope](TAXONOMY_DESIGN.md#first-standardization-release).
+Phase 2G and Phase 2 are closed after the merge of PR #7 at `e58fca2734d20a04f9363611c6304729b1b19d1c`. Phase 3 is integrated on its feature branch for manual PR review. See the [Phase 2 closure record](PROJECT_STATUS.md#phase-2-closure), the [Phase 3 integration record](PROJECT_STATUS.md#phase-3-final-integration), and the [standardization scope](TAXONOMY_DESIGN.md#first-standardization-release).
 
 ## Historical accelerated Phase 2B plan
 
