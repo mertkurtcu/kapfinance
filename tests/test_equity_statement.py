@@ -67,7 +67,7 @@ def _parse(raw):
     return parse_equity_statement(source, enumeration.interpretation, metadata.interpretation)
 
 
-@pytest.mark.parametrize("family", list(Family))
+@pytest.mark.parametrize("family", tuple(FAMILIES))
 def test_equity_cell_keeps_its_full_path_period_and_exact_amount(family):
     raw = _report(family)
     with localcontext() as ctx:

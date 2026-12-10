@@ -52,7 +52,7 @@ def test_coverage_cases(case,change,start,end):
     i=extract(fixture(change=change));assert (i.current_coverage_start,i.current_coverage_end)==(start,end)
     assert i.report_metadata.fiscal_start is i.report_metadata.fiscal_end is None
 
-@pytest.mark.parametrize('family',list(Family),ids=['general','banks','insurance'])
+@pytest.mark.parametrize('family',tuple(FAMILIES),ids=['general','banks','insurance'])
 def test_families(family):
     i=extract(fixture(family));assert (i.current_coverage_start,i.current_coverage_end)==(START,END)
     assert len(i.statements)==len(FAMILIES[family])

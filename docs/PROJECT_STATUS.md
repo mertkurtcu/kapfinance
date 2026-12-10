@@ -1,6 +1,91 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2E closed. Phase 2F final integration complete.
+**As of 10 December 2026** | Package version 1.1.10 | Phase 2F closed. Phase 2G final integration.
+
+## Phase 2F closure
+
+Phase 2F was formally accepted and merged through PR #6 at `74c42f91ded9964098895be3758e0abc088b79a8`. The merged scope covers internal statements of changes in equity for general companies, banks and insurance companies, including source-backed row blocks and column dimensions. Phase 2G starts from this commit on `feature/phase-2g-archive-validation`.
+
+## Phase 2G archive pilot
+
+The pilot selected 100 unique members of the original SHA-256-pinned RAR. Selection used a fixed SHA-256 ordering of member locators within filename-based sector and nominal period strata, with one member per issuer group within each stratum. The 24 frozen references were excluded by locator and digest. All 100 extracted copies matched the original member SHA-256 and byte count and passed the catalog source round trip. The selection manifest is retained outside Git. The table uses source-verified sector and nominal period metadata.
+
+| Enumerated sector | 2025 Q4 | 2026 Q1 | 2026 Q2 | 2026 Q3 | Reports | Statements |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| General companies | 7 | 8 | 10 | 7 | 32 | 128 |
+| Banks | 5 | 4 | 5 | 7 | 21 | 126 |
+| Insurance companies | 4 | 4 | 4 | 4 | 16 | 64 |
+| Total | 16 | 16 | 19 | 18 | 69 | 318 |
+
+Enumeration stopped on 24 role conflicts and seven incomplete statement pairs. All 318 enumerated statements had verified source evidence, context bindings, currency, scale and scope. Extraction completed without value conflicts for 315 statements, including every statement in 66 filings. The 154,392 physical cells included 72,098 numeric values, 32,365 explicit zeros within those numeric values, 82,278 blanks and 16 display/title conflicts. The pilot found no parser defects in its checked layouts. The statement-level monetary scale did not establish a denomination for 596 typed cells. One nominal period differed from the observed coverage-end calendar bucket.
+
+Reconciliation matched 8,582 equations exactly and found zero arithmetic discrepancies. Of 3,015 unavailable checks, 69 were cross-statement checks without evidence of a common measurement basis. Missing, blank, ambiguous or unverified operands prevented the remaining checks. The targeted cash-flow replay included the separate inflation effect shown between opening and closing cash, resolving the first pass's incomplete equation. Of 138 cash bridges, 126 matched exactly and 12 had a blank operand. The 16 display/title discrepancies came from three reports and remain as filed.
+
+The pilot establishes coverage for these four reporting periods and the configured rules on admitted layouts. It leaves the 31 unenumerated layouts, typed denomination, and cross-statement measurement basis open. The 11 focused tests passed. The [archive validator guide](ARCHIVE_VALIDATION.md) describes the input contract and how to triage findings.
+
+### Phase 2G coverage follow-up
+
+| Original diagnostic | Source finding | Reports |
+| --- | --- | ---: |
+| Role conflict | General-company income and OCI in two separately paired statements | 17 |
+| Role conflict | Participation-bank role sequence | 2 |
+| Role conflict | Alternate banking role sequence | 1 |
+| Role conflict | Finance-company role sequence | 4 |
+| Incomplete statement pair | Empty physical equity-header row covered by rowspans, including three split general-company layouts | 7 |
+
+The archive profile requires an exact reviewed role sequence and original statement anchors. Equity header continuation requires proof of slot coverage through the empty row. The row keeps its original ordinal and source span. The original profile and its replay contract remain available, including for the original rejected interpretations.
+
+The targeted rerun recovered 27 of the 31 report enumerations and metadata snapshots, bringing the recorded pilot coverage to 96 of 100. The recovered reports added 136 physical statements. Existing parsers read 78 of those statements and verified source evidence and bindings for 54,074 cells. Extraction succeeded for 77 statements. Four title-only cells with empty display text in one balance sheet remained unresolved. The other 58 statements have source-backed enumeration and metadata with no admitted cell parser for their raw roles. Four structurally complete finance-company reports remain unsupported. The rerun recorded zero ambiguous sources and zero parser or catalog defects among the 31 cases.
+
+The three originally flagged reports contained nine conflicts in general-company income, five in insurance income and two in general-company equity. All 16 had numeric display and title values with the same sign and different magnitudes. The values did not match the tested powers-of-1,000 scaling or direct rounding and truncation comparisons at the visible precision. The source bytes establish both literals. The reported amount stays missing for each conflict.
+
+### Phase 2G statement parser follow-up
+
+| Sector or layout | Roles admitted | Statements covered |
+| --- | --- | ---: |
+| General companies with split statements | Profit or loss and other comprehensive income | 40 (20 per role) |
+| Participation banks | Balance sheet, off-balance sheet, profit or loss, other comprehensive income, cash flow and changes in equity | 12 (2 per role) |
+| Alternate banking | Balance sheet, off-balance sheet, profit or loss, other comprehensive income, cash flow and changes in equity | 6 (1 per role) |
+| Finance companies | Balance sheet, off-balance sheet, profit or loss, other comprehensive income, cash flow and changes in equity | 24 (4 per role) |
+
+The targeted rerun covered 27 affected reports. All 27 passed source identity, enumeration and metadata verification, and 26 completed extraction for every statement. Existing period-column, TC/FC/Total grid, and equity row-block checks were applied to the original role tokens. All 142 statements had an admitted parser. The independent reader matched source evidence and bindings for 64,460 cells with zero parser mismatches. Extraction verified 141 statements.
+
+The one unresolved balance sheet contains four whitespace-only displays, each with a zero-valued title on an empty nested element. The parser preserves the display whitespace and title evidence separately and leaves each amount missing. These cells do not count as explicit financial zeros.
+
+Together with earlier targeted results, the pilot covers enumeration and metadata for 100 of 100 reports and parsing for 478 of 478 statements. Extraction verified every statement in 96 reports, with 474 statements verified in total. All pilot layouts have admitted parsers. The remaining four statements contain the previously recorded 16 display/title conflicts or four title-only cells. The new archive adapter version preserves the historical replay rules and original report and statement mappings. The 88 focused tests passed. The scope remains the selected pilot and its verified layouts.
+
+### Phase 2G full-archive coverage remediation
+
+The original validation inventoried 2,881 unique original RAR members. The targeted rerun processed 95 distinct members and reused 2,786 prior results. Its third archive adapter retained original report references and statement byte mappings. Checks for the 27 already-enumerated reports confirmed that existing mappings, non-target statement results and source cell counts survived the update. The original validation results and catalog versions remain available.
+
+| Original finding | Source cause | Recovered |
+| --- | --- | ---: |
+| Unrecognized role sequence | General-company alternate cash flow (24), alternate separate OCI (8), or alternate combined income (4) | 36 reports |
+| Statement-role conflict | Three exact holding-company role sequences, occurring in 24, four and four reports | 32 reports |
+| Unsupported balance-sheet grid | Explicit `Pre-Previous Period` instant in 22 general-company, three banking and two finance-company statements | 27 statement layouts |
+
+The rerun matched source evidence and context bindings for all 258,519 cells across 445 statements, with zero parser mismatches or catalog failures. Every affected report passed enumeration and metadata verification. All affected layouts were supported, and 443 statements passed extraction verification. The remaining two had display/title conflicts.
+
+Cumulative coverage is 2,881 reports with verified enumeration and metadata, 2,809 reports with every statement extraction verified, 12,990 supported statements, and 12,906 statements that passed extraction verification. All 7,281,665 source cells have verified evidence and context bindings. The retained findings include 327 display/title conflicts, 172 title-only cells, 37,966 cells with unresolved denominations, and 29 nominal-versus-coverage calendar differences. Unresolved amounts remain missing wherever their source representations conflict or lack a displayed amount. Reconciliation records 89,654 exact equations, 121 source-level differences, and 166,506 unavailable checks. The targeted changes passed 141 distinct focused tests.
+
+### Phase 2G final integration
+
+The archive scope comprises 2,881 verified original RAR members from 2025 Q4 through 2026 Q3. Two byte-identical copies were excluded. The 19,064 older files in 35 extracted-only historical folders have no verified original archive in this run and remain unverified. All 2,881 source identities, catalog integrity checks, enumerations and metadata records passed. All 12,990 statements have supported layouts and all 7,281,665 source cells have verified evidence and bindings.
+
+| Value finding | Statements without complete extraction | Reports without complete extraction |
+| --- | ---: | ---: |
+| Display/title conflicts only | 49 | 41 |
+| Title-only cells only | 21 | 17 |
+| Both findings | 14 | 14 |
+| Total | 84 | 72 |
+
+This leaves 12,906 verified extractions and 2,809 fully extracted reports. The 327 display/title conflicts and 172 title-only cells retain both source witnesses and missing amounts. Denominations remain unresolved for 37,966 typed cells, and 29 nominal-period versus coverage-end calendar differences remain recorded. Reconciliation had 89,775 evaluable checks, with 89,654 exact results and 121 equity ownership differences in reported units. Another 166,506 checks were unavailable. These findings remain in the validation record.
+
+The integration review covered the CLI, versioned adapters and shared statement parsers. The independent verifier previously classified an unrecognized period label as a parser mismatch when its physical column was proven. It now verifies the column evidence, retains the unresolved period status and still rejects a shifted binding. A synthetic regression reproduced the error and verifies the correction. The archive results contain no statement with this unresolved-period finding. The integration also restored the legacy diagnostic for a qualifier on an unapproved role.
+
+The compatibility audit checked the manifest, captures, enumeration and metadata links, role sequences, statement geometry and applicability of the new profile against all 2,786 reused result records. There were 1,686 original-profile and 1,100 archive-v2 records. All 95 archive-v3 replacement records were also checked. Source-backed enumeration and metadata replay passed in 11 stored cases across these three profiles. The earlier comparison established identical report and statement mappings for the 27 remediated balance-sheet grids. Historical adapter compatibility is covered by the synthetic catalog replay tests. These checks used the existing results and scoped replays.
+
+On Windows with CPython 3.14.0, lxml 6.1.1 and libxml2 2.11.9, the full source and non-editable installed-wheel suites each ran once. Each recorded 1,272 passes and one failure for the same legacy qualifier error message. With the message restored, that regression passed against the final source and a freshly built wheel installed outside the checkout. Installed identity and dependency checks passed. The final wheel SHA-256 was `25550c3b4418d367236587529edf2908e3d3fc90e49f3cdf92f743713f6c6609`.
 
 ## Phase 2E closure
 

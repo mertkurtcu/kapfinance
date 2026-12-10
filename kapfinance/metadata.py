@@ -18,7 +18,9 @@ from uuid import UUID
 from .capture import CaptureEvent
 from .models import (Evidence, EvidenceKind, ReportMetadata, ResolutionStatus,
                      Scope, SnapshotCollisionError, SourceLocation, assert_snapshot_compatible)
-from .enumeration import (EnumerationInterpretation, FAMILIES, Status,
+from .enumeration import (EnumerationInterpretation, FAMILIES, Status, _ARCHIVE_FAMILIES,
+                          _ARCHIVE_QUALIFIED_ROLES, _COMPARATIVE_BALANCE_ROLES, _FINANCE_ROLES, _LEGACY_QUALIFIED_ROLES,
+                          _REMEDIATION_FAMILIES,
                           verify_source_interpretation)
 from .source import IngestedSource
 
@@ -514,6 +516,12 @@ class ContextKind(_Token):
 class PeriodRelation(_Token):
     CURRENT = 'CURRENT'
     PREVIOUS = 'PREVIOUS'
+    PRE_PREVIOUS = 'PRE_PREVIOUS'
+
+
+_PERIOD_RELATIONS = {'Current': PeriodRelation.CURRENT, 'Previous': PeriodRelation.PREVIOUS,
+                     'Pre-Previous': PeriodRelation.PRE_PREVIOUS}
+_COMPARATIVE_RELATIONS = (PeriodRelation.PREVIOUS, PeriodRelation.PRE_PREVIOUS)
 
 
 class PeriodKind(_Token):
@@ -725,7 +733,7 @@ _rule('office_generator', EvidenceScope.HEAD, Selector.ATTRIBUTE, 'content')
 _rule('statement_role language_marker', EvidenceScope.STATEMENT, Selector.CLASS_TOKEN, '*')
 _rule('presentation_raw_label presentation_raw raw_scope_label raw_scope period_context column_qualifier unclassified_context first_abstract_caption_raw accounting_caption_cue mixed_language_caption identity_or_correction_search_cue',
       EvidenceScope.STATEMENT, Selector.ELEMENT_TEXT)
-ROLE_SEQUENCES = tuple(FAMILIES.values())
+ROLE_SEQUENCES = (*FAMILIES.values(), *_ARCHIVE_FAMILIES, _FINANCE_ROLES, *_REMEDIATION_FAMILIES)
 ROLES = frozenset(r for sequence in ROLE_SEQUENCES for r in sequence)
 ALL_FIELDS = REPORT_FIELDS | STATEMENT_FIELDS | CONTEXT_FIELDS | frozenset(_OBSERVATION_RULES) | {'extraction'}
 
@@ -986,7 +994,8 @@ class FieldDecision(_Record):
             elif self.reason_code is ReasonCode.NOT_APPLICABLE:
                 _require(n == 1, 'Inapplicable parent requires own cell only')
             else:
-                _require(1 <= n <= 3, 'Unresolved parent requires child and possible parents')
+                maximum = 4 if self.reason_code is ReasonCode.AMBIGUOUS_ASSOCIATION else 3
+                _require(1 <= n <= maximum, 'Unresolved parent requires child and possible parents')
         if self.reason_code is ReasonCode.ABSENT and self.field not in (
                 'presentation_raw', 'raw_scope', 'scope', 'report_type_candidate', 'language'):
             _require(n == 0, 'Absent field has prohibited evidence')
@@ -1118,16 +1127,18 @@ class StatementPresentation(_Record):
         by_id = {c.evidence_id:c for c in self.contexts}
         _require(len(by_id)==len(positions), 'Duplicate context observation')
         for c in self.contexts:
+            if c.relation is PeriodRelation.PRE_PREVIOUS:
+                _require(self.role_raw in _COMPARATIVE_BALANCE_ROLES, 'Third instant is outside an approved role')
             if c.kind is ContextKind.UNCLASSIFIED:
                 kind_decision = next(d for d in c.decisions if d.field == 'kind')
                 if kind_decision.reason_code is ReasonCode.UNSUPPORTED_LAYOUT:
                     tokens = set(re.split(r'[ \t\r\n\f]+', c.class_raw or ''))
-                    _require(not (self.role_raw in ('banks_role_210011', 'banks_role_210500')
+                    _require(not (self.role_raw in _LEGACY_QUALIFIED_ROLES
                                   and c.axis is ContextAxis.COLUMN_HEADER
                                   and 'taxonomy-dimensional-header-cell' in tokens),
                              'Recognized qualifier has an admissible layout')
             if c.kind is ContextKind.QUALIFIER:
-                _require(self.role_raw in ('banks_role_210011', 'banks_role_210500'),
+                _require(self.role_raw in _ARCHIVE_QUALIFIED_ROLES,
                          'Qualifier is outside an approved banking role')
             if c.parent_period_evidence_id is not None:
                 parent = by_id.get(c.parent_period_evidence_id)
@@ -1149,6 +1160,13 @@ class StatementPresentation(_Record):
                 t.start_byte,t.end_byte_exclusive,t.span_sha256)
 
 
+def _ordered_comparative_instants(contexts: Tuple[StatementContext, ...]) -> bool:
+    """Require the three independently dated instants in source order."""
+    return (tuple(c.relation for c in contexts) == (PeriodRelation.CURRENT, *_COMPARATIVE_RELATIONS)
+            and all(c.period_kind is PeriodKind.INSTANT and c.end is not None for c in contexts)
+            and contexts[0].end > contexts[1].end > contexts[2].end)
+
+
 def _validate_parent_links(statement):
     """Validate every represented portion of the approved two-row grid.
 
@@ -1156,16 +1174,19 @@ def _validate_parent_links(statement):
     physical grid proof still requires source-backed replay of Acquisition.
     """
     cells = {(c.row_ordinal, c.cell_ordinal): c for c in statement.contexts}
-    parents = tuple(cells[pos] for pos in ((0, 1), (0, 2)) if pos in cells)
+    third = cells.get((0, 3))
+    width = 3 if third is not None and third.relation is PeriodRelation.PRE_PREVIOUS else 2
+    parents = tuple(cells[(0,j)] for j in range(1,width+1) if (0,j) in cells)
     qualifiers = tuple(c for c in statement.contexts if c.kind is ContextKind.QUALIFIER)
-    children = tuple(cells.get((1, j)) for j in range(1, 7))
+    children = tuple(cells.get((1, j)) for j in range(1, 3*width+1))
     represented_grid = (
-        len(parents) == 2
+        len(parents) == width
         and all(p.kind is ContextKind.PERIOD and p.period_kind is PeriodKind.INSTANT
                 and p.axis is ContextAxis.COLUMN_HEADER and p.colspan_raw == '3'
                 and p.rowspan_raw in (None, '1') for p in parents)
-        and {p.relation for p in parents} == {PeriodRelation.CURRENT, PeriodRelation.PREVIOUS}
-        and len(qualifiers) == 6
+        and (_ordered_comparative_instants(parents) if width == 3
+             else {p.relation for p in parents} == {PeriodRelation.CURRENT, PeriodRelation.PREVIOUS})
+        and len(qualifiers) == 3*width
         and all(c is not None and c.kind is ContextKind.QUALIFIER
                 and c.qualifier.value == ('TC', 'FC', 'Total')[j % 3]
                 and c.colspan_raw in (None, '1') and c.rowspan_raw in (None, '1')
@@ -1174,7 +1195,7 @@ def _validate_parent_links(statement):
     for c in qualifiers:
         d = next(d for d in c.decisions if d.field == 'parent_period')
         if c.parent_period_evidence_id is not None:
-            _require(represented_grid and c.row_ordinal == 1 and 1 <= c.cell_ordinal <= 6,
+            _require(represented_grid and c.row_ordinal == 1 and 1 <= c.cell_ordinal <= 3*width,
                      'Invalid represented qualifier grid')
             expected = parents[(c.cell_ordinal - 1) // 3].evidence_id
             _require(c.parent_period_evidence_id == expected, 'Wrong qualifier grid parent')
@@ -1602,31 +1623,39 @@ class _Resolution:
         return value
 
     def contexts(self,pair,ordinal):
-        from ._metadata_evidence import PERIOD
+        from ._metadata_evidence import period_match
         cells=pair.cells; results=[]
         by_pos={(c.row,c.column):c for c in cells}
         q=[c for c in cells if c.observation.evidence.field=='column_qualifier']
-        parents=[by_pos.get((0,i)) for i in (1,2)]
+        third = by_pos.get((0,3))
+        comparative = bool(third and third.observation.evidence.field=='period_context'
+                           and third.view.startswith('Pre-Previous Period '))
+        width = 3 if comparative else 2
+        parents=[by_pos.get((0,i)) for i in range(1,width+1)]
         grid=pair.grid
-        def parent_relation(c):
-            match=PERIOD.fullmatch(c.view) if c else None
-            return (match[1] if match and not match[2] and not match[4]
+        def parent_period(c):
+            match=period_match(c.view, comparative) if c else None
+            return ((match[1],_parse_date(match[3])) if match and not match[2] and not match[4]
                     and c.axis is ContextAxis.COLUMN_HEADER
-                    and c.observation.evidence.field=='period_context' else None)
-        good_grid=(pair.role in ('banks_role_210011','banks_role_210500') and len(grid)==2 and
-                   tuple(x[0] for x in grid[0])==('3','3','3') and len(grid[1])==7 and grid[1][0][0]=='3' and
+                    and c.observation.evidence.field=='period_context' else (None,None))
+        names, dates = zip(*(parent_period(c) for c in parents))
+        ordered = (names == ('Current Period','Previous Period','Pre-Previous Period')
+                   and all(dates) and dates[0] > dates[1] > dates[2]) if comparative else (
+                       set(names) == {'Current Period','Previous Period'})
+        good_grid=(pair.role in self.a.qualified_roles and len(grid)==2 and
+                   tuple(x[0] for x in grid[0])==('3',)*(width+1) and len(grid[1])==3*width+1 and grid[1][0][0]=='3' and
                    all(x[0] in (None,'1') for x in grid[1][1:]) and all(x[1] in (None,'1') for row in grid for x in row) and
-                   {parent_relation(x) for x in parents}=={'Current Period','Previous Period'} and
-                   [(c.row,c.column,c.view) for c in q]==[(1,i,v) for i,v in enumerate(('TC','FC','Total')*2,1)])
+                   ordered and
+                   [(c.row,c.column,c.view) for c in q]==[(1,i,v) for i,v in enumerate(('TC','FC','Total')*width,1)])
         for cell in cells:
             obs=cell.observation;eid=obs.observation_id;ids=(eid,);d={}
             kind={'period_context':ContextKind.PERIOD,'column_qualifier':ContextKind.QUALIFIER,'unclassified_context':ContextKind.UNCLASSIFIED}[obs.evidence.field]
             def put(name,state,reason,extra=()):self.put(d,name,state,reason,ids+extra,ordinal,obs.span)
             def na(name):put(name,'UNKNOWN','NOT_APPLICABLE')
-            match=PERIOD.fullmatch(cell.view)
+            match=period_match(cell.view, comparative)
             relation=period_kind=duration=start=end=qualifier=parent=None
             if kind is ContextKind.PERIOD:
-                relation=PeriodRelation.CURRENT if match[1]=='Current Period' else PeriodRelation.PREVIOUS
+                relation=_PERIOD_RELATIONS[match[1].removesuffix(' Period')]
                 period_kind=PeriodKind.DURATION if match[4] else PeriodKind.INSTANT
                 duration='3 Months' if match[2] else None
                 for name in ('kind','relation','period_kind'):put(name,'DERIVED','EXPLICIT_LABEL')
@@ -1763,7 +1792,7 @@ class _Resolution:
         for name,(value,state,reason,links) in zip(('current_coverage_start','current_coverage_end'),coverage):
             extra[name]=value;put(name,state,reason,links)
         for name,coverage_name in (('fiscal_start','current_coverage_start'),('fiscal_end','current_coverage_end')):put(name,'UNKNOWN','NO_DIRECT_FISCAL_BOUNDS',d[coverage_name].evidence_ids)
-        previous=tuple(c.evidence_id for s in statements for c in s['contexts'] if c.relation is PeriodRelation.PREVIOUS)
+        previous=tuple(c.evidence_id for s in statements for c in s['contexts'] if c.relation in _COMPARATIVE_RELATIONS)
         put('comparative_contexts','OBSERVED' if previous else 'UNKNOWN','POSITIVE_CUE' if previous else 'NOT_APPLICABLE',previous)
         end=extra['current_coverage_end'];year=base['nominal_fiscal_year'];quarter=base['nominal_fiscal_quarter']
         if end and ((year is not None and year!=end.year) or (quarter is not None and quarter!=(end.month-1)//3+1)):
@@ -1930,10 +1959,12 @@ def _validate_context_fields(context, decisions):
         dmy = r'([0-9]{2}\.[0-9]{2}\.[0-9]{4})'
         literal = c.raw_literal.strip(SPACE)
         ws = r'[ \t\r\n\f]*'
-        match = re.fullmatch(r'(Current|Previous)' + ws + r'Period(?:' + ws + r'(3' + ws + r'Months))?' + ws + dmy + r'(?:' + ws + '-' + ws + dmy + r')?', literal)
+        match = re.fullmatch(r'(Current|Previous|Pre-Previous)' + ws + r'Period(?:' + ws + r'(3' + ws + r'Months))?' + ws + dmy + r'(?:' + ws + '-' + ws + dmy + r')?', literal)
         _require(match is not None and not (match[2] and not match[4]),
                  'Period literal cannot support the claimed grammar')
-        relation = PeriodRelation.CURRENT if match[1] == 'Current' else PeriodRelation.PREVIOUS
+        relation = _PERIOD_RELATIONS[match[1]]
+        _require(relation is not PeriodRelation.PRE_PREVIOUS or (col and c.row_ordinal == 0
+                 and c.cell_ordinal == 3 and not match[2] and not match[4]), 'Invalid third instant anchor')
         kind = PeriodKind.DURATION if match[4] else PeriodKind.INSTANT
         _require(c.relation is relation and c.period_kind is kind and
                  c.duration_label == ('3 Months' if match[2] else None),
@@ -2094,7 +2125,7 @@ def _validate_report_fields(interpretation, decisions):
     _check_decision(decisions['accounting_caption_cues'], 'O:POSITIVE_CUE' if cues else 'N:NOT_APPLICABLE', cues)
     for field_name in ('report_currency','report_monetary_scale'):
         _check_decision(decisions[field_name], 'N:NOT_MODELED', ids('presentation_raw','presentation_raw_label'))
-    previous = {c.evidence_id for s in i.statements for c in s.contexts if c.relation is PeriodRelation.PREVIOUS}
+    previous = {c.evidence_id for s in i.statements for c in s.contexts if c.relation in _COMPARATIVE_RELATIONS}
     _check_decision(decisions['comparative_contexts'], 'O:POSITIVE_CUE' if previous else 'N:NOT_APPLICABLE', tuple(o.observation_id for o in obs if o.observation_id in previous))
     # Check consistency with the currently implemented coverage algorithm. Its
     # independent C1 behavior and remaining design cases are CP04's remit.
@@ -2110,7 +2141,7 @@ def _validate_report_fields(interpretation, decisions):
 # the reviewed enumeration role profiles, including equity's different axis.
 _INSTANT_ROLES = frozenset(('210015', '210011', '210500', '210004'))
 _EQUITY_ROLES = frozenset(('610000', '610003', '610004'))
-_SHORT_ROLES = frozenset(('310003', '310017', '420005', '310010'))
+_SHORT_ROLES = frozenset(('310003', '310017', '420005', '310010', '310002', '310004', '310030', '410000'))
 
 
 def _coverage(statements):
@@ -2131,7 +2162,7 @@ def _coverage(statements):
             expected = PeriodKind.INSTANT if instant else PeriodKind.DURATION
             eligible = False
             for ctx in statement['contexts']:
-                if ctx.relation is PeriodRelation.PREVIOUS or ctx.kind is ContextKind.QUALIFIER:
+                if ctx.relation in _COMPARATIVE_RELATIONS or ctx.kind is ContextKind.QUALIFIER:
                     continue
                 position = (ordinal, ctx.row_ordinal, ctx.cell_ordinal)
                 links.append(ctx.evidence_id)
