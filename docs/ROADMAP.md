@@ -14,7 +14,7 @@ Phase 2E is complete and merged through PR #5 at accepted `main` HEAD `dc9e8813f
 
 Phase 2F is complete and merged through PR #6 at accepted `main` HEAD `74c42f91ded9964098895be3758e0abc088b79a8`.
 
-Phase 2G final integration covers 2,881 verified original archive members and all 12,990 enumerated statements. Extraction verified 12,906 statements and every statement in 2,809 reports. The older 19,064 files from extracted-only folders remain unverified. The feature branch is ready for manual pull request review. Phase 3 remains a separate milestone. See the [integration record](PROJECT_STATUS.md#phase-2g-final-integration) and the [archive validator guide](ARCHIVE_VALIDATION.md).
+Phase 2G and Phase 2 are closed after the merge of PR #7 at `e58fca2734d20a04f9363611c6304729b1b19d1c`. Phase 3 starts from that commit with the first internal account-standardization release. See the [Phase 2 closure record](PROJECT_STATUS.md#phase-2-closure) and the [standardization scope](TAXONOMY_DESIGN.md#first-standardization-release).
 
 ## Historical accelerated Phase 2B plan
 

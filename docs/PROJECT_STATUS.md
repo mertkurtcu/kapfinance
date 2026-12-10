@@ -1,6 +1,12 @@
 # Kapfinance — Project status
 
-**As of 10 December 2026** | Package version 1.1.10 | Phase 2F closed. Phase 2G final integration.
+**As of 10 December 2026** | Package version 1.1.10 | Phase 2 closed. Phase 3 standardization started.
+
+## Phase 2 closure
+
+Phase 2G and Phase 2 were formally accepted and merged through PR #7 at accepted main HEAD `e58fca2734d20a04f9363611c6304729b1b19d1c`. The closing evidence covers 2,881 verified original archive reports and 12,990 enumerated statements. Extraction was verified for 12,906 statements and for every statement in 2,809 reports. The 19,064 older extracted-only files remain unverified. See the [Phase 2G integration record](#phase-2g-final-integration) for the recorded findings and coverage limits.
+
+Phase 3 starts from the accepted main commit on `feature/phase-3-financial-standardization` with an internal [financial account registry](TAXONOMY_DESIGN.md#first-standardization-release).
 
 ## Phase 2F closure
 

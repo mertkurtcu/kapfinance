@@ -1,6 +1,33 @@
 # Kapfinance — Financial taxonomy and standardization proposal
 
-29 November 2026 | Research/design only, no mappings implemented or tested yet. This design accompanies the approved-architecture gate in the roadmap.
+## First standardization release
+
+Registry `1.0.0` pairs stable Kapfinance account IDs with English and Turkish labels. It covers selected accounts from general-company, bank, insurance and finance-company statements. The ID describes the account's meaning and remains stable across registry releases. Keep published releases addressable by their original versions and allocate new IDs when account definitions change.
+
+Pass an existing parser result to the internal `kapfinance._standardization.standardize_statement` function. The result retains the original statement and every parsed row. Its `observations()` iterator yields each physical cell in source order, with its account decision, as-filed amount, currency and scale. The original rows and cells provide labels, spans, periods, dimensions, value status and typed-row evidence. The original statement provides capture, filing snapshot, presentation scope and metadata provenance. A mapping neither rescales amounts nor establishes a common IAS 29 measurement basis between filings.
+
+The first release uses the verified statement role sequence, source row class token, exact caption and relevant section, period and monetary context. Insurance premium rules additionally require the corresponding technical income row. Row tokens identify presentation positions in these exports. Official taxonomy concept QNames and taxonomy release metadata have not been established for the inputs. Turkish canonical display labels are available for all accounts, with explicit Turkish source aliases for selected general balance-sheet rows, exercised synthetically. The frozen source validation uses English statement captions.
+
+Each decision records the registry version, source row token, reason and applicable rule IDs. An unknown locator or insufficient context stays unmapped. A known locator with contradictory context or a duplicate source locator stays conflicting. Multiple compatible account IDs stay ambiguous. A mapping can coexist with a blank or a conflicting display/title amount. Both are retained with the original value status and a missing amount.
+
+### Release validation
+
+The frozen reports were verified against their existing member SHA-256 records. Four additional finance-company reports were checked against the existing archive manifest. All 53 accounts and 92 rules were exercised across these inputs. The check retained every original parsed row and physical value cell, including blank and zero cells.
+
+| Validation set | Reports | Mapped rows / parsed rows | Mapped cells / physical value cells |
+| --- | ---: | ---: | ---: |
+| Frozen general companies | 10 | 350 / 7,020 | 820 / 33,698 |
+| Frozen banks | 10 | 230 / 3,400 | 880 / 20,028 |
+| Frozen insurance companies | 4 | 64 / 1,860 | 152 / 5,664 |
+| Targeted finance companies | 4 | 72 / 1,123 | 272 / 5,614 |
+
+The remaining rows and cells in these samples were unmapped. Synthetic tests exercise ambiguous and conflicting mappings. Counts include physical placeholders and all dimensional cells. They measure assignment to an account, regardless of whether the original cell supplies a reported amount.
+
+The [Phase 2G cumulative aggregate](PROJECT_STATUS.md#phase-2g-final-integration) lists 44 raw statement roles. The 13 roles with release rules account for 7,812 of its 12,990 enumerated statements. This comparison uses existing aggregate evidence at the role level. Cell-level mapping coverage was measured only on the frozen and targeted samples. Equity, off-balance-sheet, typed per-share, alternate banking, holding and split general-company roles have no rules in this release.
+
+## Historical design proposal
+
+29 November 2026 | The following design preceded the implementation and records the longer-term taxonomy goals.
 
 ## Evidence and boundaries
 
