@@ -24,6 +24,8 @@ from .source import IngestedSource
 
 _ARCHIVE_ADAPTER = "kap-excel-html-single-archive-v1"
 _CELL_ARCHIVE_ADAPTER = "kap-excel-html-single-archive-v2"
+_REMEDIATION_ADAPTER = "kap-excel-html-single-archive-v3"
+_ARCHIVE_ADAPTERS = (_ARCHIVE_ADAPTER, _CELL_ARCHIVE_ADAPTER, _REMEDIATION_ADAPTER)
 
 
 @dataclass(frozen=True)
@@ -41,7 +43,7 @@ class EnumerationConfig(_Record):
 
     def __post_init__(self):
         super().__post_init__()
-        _require(self.adapter_id in (type(self).adapter_id, _ARCHIVE_ADAPTER, _CELL_ARCHIVE_ADAPTER),
+        _require(self.adapter_id in (type(self).adapter_id, *_ARCHIVE_ADAPTERS),
                  "Unknown adapter")
         for name in ("detector_version", "parser_policy"):
             _require(getattr(self, name) == getattr(type(self), name), "Unknown policy")
@@ -111,6 +113,7 @@ class Family(_Token):
     BANKS = "BANKS"
     INSURANCE = "INSURANCE"
     FINANCE = "FINANCE"
+    HOLDING = "HOLDING"
 
 
 FAMILIES = {
@@ -128,31 +131,48 @@ _FINANCE_ROLES = tuple("finance_role_" + suffix for suffix in
                        ("210014", "210502", "310020", "420005", "510010", "610006"))
 _ARCHIVE_FAMILIES = {_SPLIT_GENERAL_ROLES: Family.GENERAL,
                      _PARTICIPATION_ROLES: Family.BANKS, _ALTERNATE_BANK_ROLES: Family.BANKS}
+_GENERAL_VARIANTS = (
+    ("general_role_210015", "general_role_310003", "general_role_510011", "general_role_610000"),
+    ("general_role_210015", "general_role_310000", "general_role_420000", "general_role_510011", "general_role_610000"),
+    ("general_role_210015", "general_role_310000", "general_role_410000", "general_role_520003", "general_role_610000"),
+    ("general_role_210015", "general_role_310002", "general_role_520003", "general_role_610000"),
+)
+_HOLDING_VARIANTS = tuple(tuple(f"holding_role_{suffix}" for suffix in
+                                ("210015", income, oci, "520003", "610000"))
+                          for income, oci in (("310004", "420000"), ("310004", "410000"), ("310030", "420000")))
+_REMEDIATION_FAMILIES = {**dict.fromkeys(_GENERAL_VARIANTS, Family.GENERAL),
+                         **dict.fromkeys(_HOLDING_VARIANTS, Family.HOLDING)}
 _ARCHIVE_CONFIG = EnumerationConfig(adapter_id=_ARCHIVE_ADAPTER)
 _CELL_ARCHIVE_CONFIG = EnumerationConfig(adapter_id=_CELL_ARCHIVE_ADAPTER)
+_REMEDIATION_CONFIG = EnumerationConfig(adapter_id=_REMEDIATION_ADAPTER)
+_COMPARATIVE_BALANCE_ROLES = frozenset(("general_role_210015", "banks_role_210011", "finance_role_210014"))
 _LEGACY_QUALIFIED_ROLES = frozenset(FAMILIES[Family.BANKS][:2])
 _ARCHIVE_QUALIFIED_ROLES = _LEGACY_QUALIFIED_ROLES.union(
     _PARTICIPATION_ROLES[:2], _ALTERNATE_BANK_ROLES[:2], _FINANCE_ROLES[:2])
 _ARCHIVE_EQUITY_ROLES = frozenset(sequence[-1] for sequence in (
-    *FAMILIES.values(), *_ARCHIVE_FAMILIES, _FINANCE_ROLES,
+    *FAMILIES.values(), *_ARCHIVE_FAMILIES, *_REMEDIATION_FAMILIES, _FINANCE_ROLES,
 ))
 _FIELDS = ("Publish Date", "Disclosure Type", "Year", "Period")
 _ROLE = re.compile(r"(?:general|banks|insurance)_role_\d+")
 _ARCHIVE_ROLE = re.compile(r"(?:general|banks|insurance|par-banks|finance)_role_\d+")
+_REMEDIATION_ROLE = re.compile(r"(?:general|banks|insurance|par-banks|finance|holding)_role_\d+")
 _ROLE_LIKE = re.compile(r"(?:tbl_|_role_)")
 
 
 def _role_family(roles: Tuple[str, ...], config: EnumerationConfig) -> Optional[Family]:
-    if config.adapter_id == _CELL_ARCHIVE_ADAPTER and roles == _FINANCE_ROLES:
+    if config.adapter_id in (_CELL_ARCHIVE_ADAPTER, _REMEDIATION_ADAPTER) and roles == _FINANCE_ROLES:
         return Family.FINANCE
-    if config.adapter_id in (_ARCHIVE_ADAPTER, _CELL_ARCHIVE_ADAPTER) and roles in _ARCHIVE_FAMILIES:
+    if config.adapter_id == _REMEDIATION_ADAPTER and roles in _REMEDIATION_FAMILIES:
+        return _REMEDIATION_FAMILIES[roles]
+    if config.adapter_id in _ARCHIVE_ADAPTERS and roles in _ARCHIVE_FAMILIES:
         return _ARCHIVE_FAMILIES[roles]
     return next((family for family, sequence in FAMILIES.items() if sequence == roles), None)
 
 
 def _qualified_roles(config: EnumerationConfig) -> frozenset:
     """Keep the historical metadata interpretation of earlier archive adapters."""
-    return _ARCHIVE_QUALIFIED_ROLES if config.adapter_id == _CELL_ARCHIVE_ADAPTER else _LEGACY_QUALIFIED_ROLES
+    return (_ARCHIVE_QUALIFIED_ROLES if config.adapter_id in (_CELL_ARCHIVE_ADAPTER, _REMEDIATION_ADAPTER)
+            else _LEGACY_QUALIFIED_ROLES)
 
 
 class IssueCode(_Token):
@@ -531,8 +551,9 @@ def _equity_header_continuation(rows, role: str) -> bool:
 
 
 def _structure(raw, lex, elems, indexes, config):
-    archive_profile = config.adapter_id in (_ARCHIVE_ADAPTER, _CELL_ARCHIVE_ADAPTER)
-    role_pattern = _ARCHIVE_ROLE if archive_profile else _ROLE
+    archive_profile = config.adapter_id in _ARCHIVE_ADAPTERS
+    role_pattern = (_REMEDIATION_ROLE if config.adapter_id == _REMEDIATION_ADAPTER
+                    else _ARCHIVE_ROLE if archive_profile else _ROLE)
     root = elems[0]
     head, body = root.find("head"), root.find("body")
     if list(root) != [head, body] or head is None or body is None:

@@ -1,6 +1,6 @@
 # Kapfinance — Project status
 
-**As of 8 December 2026** | Package version 1.1.10 | Phase 2F closed. Phase 2G pilot validation.
+**As of 10 December 2026** | Package version 1.1.10 | Phase 2F closed. Phase 2G full-archive validation and targeted remediation.
 
 ## Phase 2F closure
 
@@ -53,6 +53,20 @@ The targeted rerun covered 27 affected reports. All 27 passed source identity, e
 The one unresolved balance sheet contains four whitespace-only displays, each with a zero-valued title on an empty nested element. The parser preserves the display whitespace and title evidence separately and leaves each amount missing. These cells do not count as explicit financial zeros.
 
 Together with earlier targeted results, the pilot covers enumeration and metadata for 100 of 100 reports and parsing for 478 of 478 statements. Extraction verified every statement in 96 reports, with 474 statements verified in total. All pilot layouts have admitted parsers. The remaining four statements contain the previously recorded 16 display/title conflicts or four title-only cells. The new archive adapter version preserves the historical replay rules and original report and statement mappings. The 88 focused tests passed. The scope remains the selected pilot and its verified layouts.
+
+### Phase 2G full-archive coverage remediation
+
+The original validation inventoried 2,881 unique original RAR members. The targeted rerun processed 95 distinct members and reused 2,786 prior results. Its third archive adapter retained original report references and statement byte mappings. Checks for the 27 already-enumerated reports confirmed that existing mappings, non-target statement results and source cell counts survived the update. The original validation results and catalog versions remain available.
+
+| Original finding | Source cause | Recovered |
+| --- | --- | ---: |
+| Unrecognized role sequence | General-company alternate cash flow (24), alternate separate OCI (8), or alternate combined income (4) | 36 reports |
+| Statement-role conflict | Three exact holding-company role sequences, occurring in 24, four and four reports | 32 reports |
+| Unsupported balance-sheet grid | Explicit `Pre-Previous Period` instant in 22 general-company, three banking and two finance-company statements | 27 statement layouts |
+
+The rerun matched source evidence and context bindings for all 258,519 cells across 445 statements, with zero parser mismatches or catalog failures. Every affected report passed enumeration and metadata verification. All affected layouts were supported, and 443 statements passed extraction verification. The remaining two had display/title conflicts.
+
+Cumulative coverage is 2,881 reports with verified enumeration and metadata, 2,809 reports with every statement extraction verified, 12,990 supported statements, and 12,906 statements that passed extraction verification. All 7,281,665 source cells have verified evidence and context bindings. The retained findings include 327 display/title conflicts, 172 title-only cells, 37,966 cells with unresolved denominations, and 29 nominal-versus-coverage calendar differences. Unresolved amounts remain missing wherever their source representations conflict or lack a displayed amount. Reconciliation records 89,654 exact equations, 121 source-level differences, and 166,506 unavailable checks. The targeted changes passed 141 distinct focused tests.
 
 ## Phase 2E closure
 

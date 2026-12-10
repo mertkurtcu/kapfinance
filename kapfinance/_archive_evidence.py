@@ -8,7 +8,8 @@ import re
 from typing import Dict, Iterator, List, Optional, Tuple
 
 from ._general_statement import AmountCell, CellEvidence, GeneralStatement, ValueStatus
-from .enumeration import EvidenceKind, EnumerationInterpretation, _ARCHIVE_EQUITY_ROLES, _ARCHIVE_QUALIFIED_ROLES
+from .enumeration import (EvidenceKind, EnumerationInterpretation, _ARCHIVE_EQUITY_ROLES,
+                          _ARCHIVE_QUALIFIED_ROLES, _COMPARATIVE_BALANCE_ROLES)
 from .metadata import ContextKind, MetadataObservation, SourceSpan, SPACE, StatementContext
 
 
@@ -212,6 +213,19 @@ def statement_rows(raw: bytes, enumeration: EnumerationInterpretation) -> Dict[s
 
 def _observation_matches(raw: bytes, node: _Element, proof: MetadataObservation) -> bool:
     return node.span(raw) == proof.span and node.text(raw) == proof.evidence.original_literal
+
+
+def has_third_balance_header(raw: bytes, tables: Dict[str, StatementWitness]) -> bool:
+    """Select the new replay profile only for the observed third-instant header cue."""
+    for role in _COMPARATIVE_BALANCE_ROLES.intersection(tables):
+        table = tables[role].table
+        rows = [row for group in table.children if group.tag == "tbody" for row in group.children]
+        if rows and len(rows[0].children) == 4:
+            third = rows[0].children[3]
+            if ("context-header" in third.classes()
+                    and re.match(r"Pre-Previous[ \t\r\n\f]*Period", third.text(raw).lstrip(SPACE))):
+                return True
+    return False
 
 
 def verify_cells(raw: bytes, result: GeneralStatement, witness: StatementWitness) -> Iterator[Tuple[str, str]]:

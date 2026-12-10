@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from typing import BinaryIO, Dict, Iterator, Optional
 from uuid import uuid4
 
-from ._archive_evidence import StatementWitness, statement_rows, verify_cells
+from ._archive_evidence import StatementWitness, has_third_balance_header, statement_rows, verify_cells
 from ._archive_reconciliation import reconcile
 from ._balance_sheet import _LAYOUT as _GENERAL_BALANCE
 from ._banking_balance_sheet import _LAYOUT as _BANK_BALANCE
@@ -32,9 +32,9 @@ from ._insurance_statement import (
     _INCOME_STATEMENT as _INSURANCE_INCOME,
 )
 from .enumeration import (
-    EnumerationConfig, EvidenceKind, IssueCode, Status, _ALTERNATE_BANK_ROLES,
+    EnumerationConfig, EnumerationInterpretation, EvidenceKind, IssueCode, Status, _ALTERNATE_BANK_ROLES,
     _ARCHIVE_EQUITY_ROLES, _CELL_ARCHIVE_CONFIG, _FINANCE_ROLES, _PARTICIPATION_ROLES,
-    _SPLIT_GENERAL_ROLES, enumerate_source,
+    _HOLDING_VARIANTS, _REMEDIATION_CONFIG, _SPLIT_GENERAL_ROLES, enumerate_source,
 )
 from .metadata import MetadataConfig, PeriodKind, extract_metadata
 from .models import Scope
@@ -57,6 +57,18 @@ _LAYOUTS[_SPLIT_GENERAL_ROLES[1]] = replace(_GENERAL_INCOME, role=_SPLIT_GENERAL
                                            section_labels=("PROFIT (LOSS)",))
 _LAYOUTS[_SPLIT_GENERAL_ROLES[2]] = replace(_BANK_OCI, role=_SPLIT_GENERAL_ROLES[2],
                                            family_name="general-company")
+_LAYOUTS["general_role_310002"] = replace(_GENERAL_INCOME, role="general_role_310002")
+_LAYOUTS["general_role_410000"] = replace(_LAYOUTS[_SPLIT_GENERAL_ROLES[2]], role="general_role_410000")
+_LAYOUTS["general_role_510011"] = replace(_GENERAL_CASH, role="general_role_510011")
+for _holding in _HOLDING_VARIANTS:
+    _LAYOUTS.update({role: replace(layout, role=role, family_name="holding company")
+                     for role, layout in zip(_holding, (_GENERAL_BALANCE, _GENERAL_INCOME,
+                                            _LAYOUTS[_SPLIT_GENERAL_ROLES[2]], _GENERAL_CASH))})
+
+
+def _recoverable_roles(interpretation: EnumerationInterpretation) -> bool:
+    return any(issue.code in (IssueCode.ROLE_CONFLICT, IssueCode.INCOMPLETE_STATEMENT_PAIR)
+               for issue in interpretation.diagnostics)
 
 
 @dataclass(frozen=True)
@@ -236,9 +248,24 @@ def _validate_member(report: _Report, root: Path, member: _Member,
     stage = "enumeration"
     try:
         enumeration = enumerate_source(source)
-        if any(issue.code in (IssueCode.ROLE_CONFLICT, IssueCode.INCOMPLETE_STATEMENT_PAIR)
-               for issue in enumeration.interpretation.diagnostics):
+        if _recoverable_roles(enumeration.interpretation):
             enumeration = enumerate_source(source, config=_CELL_ARCHIVE_CONFIG)
+        if _recoverable_roles(enumeration.interpretation):
+            review = enumerate_source(source, config=_REMEDIATION_CONFIG)
+            if review.interpretation.status is Status.COMPLETE:
+                enumeration = review
+        tables = None
+        current = enumeration.interpretation
+        if (current.status is Status.COMPLETE and current.config != _REMEDIATION_CONFIG
+                and b"Pre-Previous" in raw):
+            stage = "enumeration_evidence"
+            tables = statement_rows(raw, current)
+            if has_third_balance_header(raw, tables):
+                review = enumerate_source(source, config=_REMEDIATION_CONFIG, established=current)
+                if review.interpretation.evidence != current.evidence:
+                    raise ValueError("Archive profile changed the accepted physical evidence")
+                enumeration = review
+        stage = "enumeration"
         catalog.store_enumeration(uuid4(), enumeration)
         interpretation = enumeration.interpretation
         summary.coverage["enumeration_status"][interpretation.status.value] += 1
@@ -249,7 +276,8 @@ def _validate_member(report: _Report, root: Path, member: _Member,
                 report.note(category, "enumeration_" + detail.lower())
             return
         stage = "enumeration_evidence"
-        tables = statement_rows(raw, interpretation)
+        if tables is None:
+            tables = statement_rows(raw, interpretation)
         family = interpretation.family
         summary.reports["enumerated"] += len(interpretation.boundaries)
         summary.coverage["sector"][family.value] += 1

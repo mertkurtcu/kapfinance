@@ -10,17 +10,19 @@ from lxml.etree import _Element
 
 from ._metadata_evidence import Acquisition
 from .capture import CaptureEvent
-from .enumeration import EnumerationInterpretation
+from .enumeration import EnumerationInterpretation, _COMPARATIVE_BALANCE_ROLES
 from .metadata import (
     SPACE,
     ContextAxis,
     ContextKind,
     MetadataInterpretation,
     PeriodKind,
+    PeriodRelation,
     Qualifier,
     SourceSpan,
     StatementContext,
     StatementPresentation,
+    _ordered_comparative_instants,
     verify_source_metadata,
 )
 from .source import IngestedSource
@@ -206,10 +208,18 @@ def _column_contexts(
     if any(source.attr(cell, "rowspan") not in (None, "1") for row in rows for cell in row):
         return (), ()
     contexts = presentation.contexts
+    third = (source.comparative_grids and layout.role in _COMPARATIVE_BALANCE_ROLES
+             and any(context.relation is PeriodRelation.PRE_PREVIOUS for context in contexts))
+    if third and not _ordered_comparative_instants(
+            tuple(context for context in contexts if context.kind is ContextKind.PERIOD)):
+        return (), ()
     if layout.column_qualifiers:
-        return _qualified_columns(source, rows, contexts, layout.column_qualifiers)
+        qualifiers = layout.column_qualifiers
+        if third:
+            qualifiers += qualifiers[:3]
+        return _qualified_columns(source, rows, contexts, qualifiers)
     width = len(contexts)
-    if width not in layout.column_counts:
+    if width not in (layout.column_counts + (3,) if third else layout.column_counts):
         return (), ()
     first = contexts[0]
     if any(context.row_ordinal != first.row_ordinal
@@ -233,10 +243,11 @@ def _qualified_columns(
     qualifiers: Tuple[Qualifier, ...],
 ) -> Tuple[Tuple[int, ...], Tuple[_ValueColumn, ...]]:
     """Bind child slots only when replay proved their two-row parent grid."""
-    parents = {context.evidence_id: context for context in contexts[:2]
+    periods = len(qualifiers) // 3
+    parents = {context.evidence_id: context for context in contexts[:periods]
                if context.kind is ContextKind.PERIOD and context.row_ordinal == 0}
-    children = contexts[2:]
-    if (len(parents) != 2 or len(contexts) != 2 + len(qualifiers)
+    children = contexts[periods:]
+    if (len(parents) != periods or len(contexts) != periods + len(qualifiers)
             or tuple(child.qualifier for child in children) != qualifiers
             or any(child.parent_period_evidence_id not in parents for child in children)
             or any(_VALUE in source.classes(cell) for row in rows[:2] for cell in row)):

@@ -12,10 +12,11 @@ from lxml import etree
 
 from . import _html_boundary as lexical
 from . import metadata as m
-from .enumeration import _qualified_roles
+from .enumeration import _COMPARATIVE_BALANCE_ROLES, _REMEDIATION_ADAPTER, _qualified_roles
 
 DATE = r'[0-9]{2}\.[0-9]{2}\.[0-9]{4}'
 PERIOD = re.compile(rf'(Current Period|Previous Period)( 3 Months)? ({DATE})(?: - ({DATE}))?')
+COMPARATIVE_PERIOD = re.compile(rf'(Pre-Previous Period)() ({DATE})()')
 INFL = re.compile(r'inflation|restat(?:ed|ement)|effect of corrections|adjustments related to tms 8|adjustments related to accounting policy changes|changes in accounting policy|adjusted beginning balance|IAS\s*29|TMS\s*29|TAS\s*29|hyperinflation|enflasyon|düzeltme', re.I)
 IDENT = re.compile(r'\b(?:issuer|disclosure|notification|registration|company|tax)\s*(?:id|identifier|number|no\.?)(?:\b|:)|\b(?:ISIN|MERSIS|MERSİS|VKN|LEI)\b|\bKAP\s*(?:ID|disclosure)|\b(?:amendment|correction|corrected disclosure|timezone|time zone)\b', re.I)
 TURKISH = re.compile(r'Hisse Başına|Pay Başına|Sürdürülen Faaliyetlerden')
@@ -24,6 +25,11 @@ ATTRS = ('class', 'column-id', 'colspan', 'rowspan', 'parent')
 
 def layout(value):
     return re.sub(r'[ \t\r\n\f]+', ' ', value).strip(m.SPACE)
+
+
+def period_match(view: str, comparative: bool = False) -> Optional[re.Match]:
+    """Match the verified caption grammar and the optional third-instant label."""
+    return PERIOD.fullmatch(view) or (COMPARATIVE_PERIOD.fullmatch(view) if comparative else None)
 
 
 @dataclass(frozen=True)
@@ -50,6 +56,7 @@ class Acquisition:
     def __init__(self, source, enumeration, config):
         self.raw, self.digest, self.config = source.raw_bytes, source.document.sha256, config
         self.qualified_roles = _qualified_roles(enumeration.config)
+        self.comparative_grids = enumeration.config.adapter_id == _REMEDIATION_ADAPTER
         self.lex = lexical.scan(self.raw, enumeration.config)
         parser = lexical.restricted_parser()
         self.root = etree.fromstring(self.raw, parser)
@@ -231,7 +238,10 @@ class Acquisition:
                         # Classify with a bounded normalized view, but defer
                         # the raw literal/attribute cap to this selector's
                         # exact equal-span position in the event order.
-                        view=self.literal(elem,view=True,bounded=False,compact=True);match=PERIOD.fullmatch(view)
+                        view=self.literal(elem,view=True,bounded=False,compact=True)
+                        comparative = (self.comparative_grids and role in _COMPARATIVE_BALANCE_ROLES
+                                       and col and not rb and (ri, ci) == (0, 3))
+                        match=period_match(view, comparative)
                         is_period=bool(match and not (match[2] and not match[4]) and not (col and rb))
                         is_qual=col and not rb and view in ('TC','FC','Total') and 'taxonomy-dimensional-header-cell' in classes and role in self.qualified_roles
                         field='period_context' if is_period else 'column_qualifier' if is_qual else 'unclassified_context'
