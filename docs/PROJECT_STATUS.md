@@ -1,6 +1,6 @@
 # Kapfinance — Project status
 
-**As of 10 December 2026** | Package version 1.1.10 | Phase 2F closed. Phase 2G full-archive validation and targeted remediation.
+**As of 10 December 2026** | Package version 1.1.10 | Phase 2F closed. Phase 2G final integration.
 
 ## Phase 2F closure
 
@@ -67,6 +67,25 @@ The original validation inventoried 2,881 unique original RAR members. The targe
 The rerun matched source evidence and context bindings for all 258,519 cells across 445 statements, with zero parser mismatches or catalog failures. Every affected report passed enumeration and metadata verification. All affected layouts were supported, and 443 statements passed extraction verification. The remaining two had display/title conflicts.
 
 Cumulative coverage is 2,881 reports with verified enumeration and metadata, 2,809 reports with every statement extraction verified, 12,990 supported statements, and 12,906 statements that passed extraction verification. All 7,281,665 source cells have verified evidence and context bindings. The retained findings include 327 display/title conflicts, 172 title-only cells, 37,966 cells with unresolved denominations, and 29 nominal-versus-coverage calendar differences. Unresolved amounts remain missing wherever their source representations conflict or lack a displayed amount. Reconciliation records 89,654 exact equations, 121 source-level differences, and 166,506 unavailable checks. The targeted changes passed 141 distinct focused tests.
+
+### Phase 2G final integration
+
+The archive scope comprises 2,881 verified original RAR members from 2025 Q4 through 2026 Q3. Two byte-identical copies were excluded. The 19,064 older files in 35 extracted-only historical folders have no verified original archive in this run and remain unverified. All 2,881 source identities, catalog integrity checks, enumerations and metadata records passed. All 12,990 statements have supported layouts and all 7,281,665 source cells have verified evidence and bindings.
+
+| Value finding | Statements without complete extraction | Reports without complete extraction |
+| --- | ---: | ---: |
+| Display/title conflicts only | 49 | 41 |
+| Title-only cells only | 21 | 17 |
+| Both findings | 14 | 14 |
+| Total | 84 | 72 |
+
+This leaves 12,906 verified extractions and 2,809 fully extracted reports. The 327 display/title conflicts and 172 title-only cells retain both source witnesses and missing amounts. Denominations remain unresolved for 37,966 typed cells, and 29 nominal-period versus coverage-end calendar differences remain recorded. Reconciliation had 89,775 evaluable checks, with 89,654 exact results and 121 equity ownership differences in reported units. Another 166,506 checks were unavailable. These findings remain in the validation record.
+
+The integration review covered the CLI, versioned adapters and shared statement parsers. The independent verifier previously classified an unrecognized period label as a parser mismatch when its physical column was proven. It now verifies the column evidence, retains the unresolved period status and still rejects a shifted binding. A synthetic regression reproduced the error and verifies the correction. The archive results contain no statement with this unresolved-period finding. The integration also restored the legacy diagnostic for a qualifier on an unapproved role.
+
+The compatibility audit checked the manifest, captures, enumeration and metadata links, role sequences, statement geometry and applicability of the new profile against all 2,786 reused result records. There were 1,686 original-profile and 1,100 archive-v2 records. All 95 archive-v3 replacement records were also checked. Source-backed enumeration and metadata replay passed in 11 stored cases across these three profiles. The earlier comparison established identical report and statement mappings for the 27 remediated balance-sheet grids. Historical adapter compatibility is covered by the synthetic catalog replay tests. These checks used the existing results and scoped replays.
+
+On Windows with CPython 3.14.0, lxml 6.1.1 and libxml2 2.11.9, the full source and non-editable installed-wheel suites each ran once. Each recorded 1,272 passes and one failure for the same legacy qualifier error message. With the message restored, that regression passed against the final source and a freshly built wheel installed outside the checkout. Installed identity and dependency checks passed. The final wheel SHA-256 was `25550c3b4418d367236587529edf2908e3d3fc90e49f3cdf92f743713f6c6609`.
 
 ## Phase 2E closure
 

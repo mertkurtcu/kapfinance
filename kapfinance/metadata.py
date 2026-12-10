@@ -1139,7 +1139,7 @@ class StatementPresentation(_Record):
                              'Recognized qualifier has an admissible layout')
             if c.kind is ContextKind.QUALIFIER:
                 _require(self.role_raw in _ARCHIVE_QUALIFIED_ROLES,
-                         'Qualifier is outside an approved dimensional role')
+                         'Qualifier is outside an approved banking role')
             if c.parent_period_evidence_id is not None:
                 parent = by_id.get(c.parent_period_evidence_id)
                 _require(parent is not None and parent.kind is ContextKind.PERIOD

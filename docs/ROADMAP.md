@@ -1,6 +1,6 @@
 # Kapfinance — Prioritized roadmap
 
-Updated 8 December 2026.
+Updated 10 December 2026.
 
 ## Current milestone
 
@@ -12,7 +12,9 @@ Phase 2D is complete and merged through PR #4 at accepted `main` HEAD `996b34a48
 
 Phase 2E is complete and merged through PR #5 at accepted `main` HEAD `dc9e8813f38e305e01b57cd575c58855a1bcdc8b`. See the [Phase 2E closure record](PROJECT_STATUS.md#phase-2e-closure).
 
-Phase 2F is complete and merged through PR #6 at accepted `main` HEAD `74c42f91ded9964098895be3758e0abc088b79a8`. Phase 2G adds the [internal archive validation CLI](ARCHIVE_VALIDATION.md) and starts with a bounded pilot of previously unvalidated reports. A full archive run remains pending.
+Phase 2F is complete and merged through PR #6 at accepted `main` HEAD `74c42f91ded9964098895be3758e0abc088b79a8`.
+
+Phase 2G final integration covers 2,881 verified original archive members and all 12,990 enumerated statements. Extraction verified 12,906 statements and every statement in 2,809 reports. The older 19,064 files from extracted-only folders remain unverified. The feature branch is ready for manual pull request review. Phase 3 remains a separate milestone. See the [integration record](PROJECT_STATUS.md#phase-2g-final-integration) and the [archive validator guide](ARCHIVE_VALIDATION.md).
 
 ## Historical accelerated Phase 2B plan
 

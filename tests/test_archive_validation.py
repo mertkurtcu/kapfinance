@@ -16,10 +16,11 @@ from kapfinance._archive_evidence import statement_rows, verify_cells
 from kapfinance._archive_reconciliation import reconcile
 from kapfinance._archive_validation import _MAX_LINE, _members
 from kapfinance._equity_statement import parse_equity_statement
-from kapfinance._general_statement import _VerifiedStatementSource
+from kapfinance._general_statement import LayoutIssue, _VerifiedStatementSource
 from kapfinance.enumeration import FAMILIES, Family
 
 from test_balance_sheet import _inputs
+from test_balance_sheet import _parse as parse_balance, _report as balance_report, _row as balance_row, _value
 from test_banking_balance_sheet import _parse as parse_bank, _report as bank_report, _row as bank_row
 from test_cash_flow_statement import _parse as parse_cash, _report as cash_report, _row as cash_row
 from test_equity_statement import _parse as parse_equity, _report as equity_report
@@ -64,6 +65,21 @@ def test_banking_dimension_and_value_witnesses_detect_false_zero():
     assert _witnesses(raw, damaged)["parser_defect", "amount_or_missing_value"] == 1
     assert ("unavailable", "banking_tc_plus_fc.blank_operand") in tuple(reconcile(result, True))
     assert ("exact", "banking_tc_plus_fc") in tuple(reconcile(result, True))
+
+
+def test_unclassified_period_retains_proven_column_position():
+    raw = balance_report(balance_row(_value("1"), _value("0")),
+                         contexts=["Current Period 31.12.2025", "Unclassified"])
+    statement = parse_balance(raw)
+    assert statement.issues == (LayoutIssue.UNRESOLVED_PERIOD,)
+    findings = _witnesses(raw, statement)
+    assert findings["cells", "binding_verified"] == 2
+    assert not any(category == "parser_defect" for category, _ in findings)
+
+    row, = statement.rows
+    first, second = row.values
+    shifted = replace(statement, rows=(replace(row, values=(first, replace(second, context=first.context))),))
+    assert _witnesses(raw, shifted)["parser_defect", "context_or_dimension_binding"] == 1
 
 
 def test_nested_typed_caption_keeps_binding_without_monetary_units():

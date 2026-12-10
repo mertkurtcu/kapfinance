@@ -7,7 +7,7 @@ from html.parser import HTMLParser
 import re
 from typing import Dict, Iterator, List, Optional, Tuple
 
-from ._general_statement import AmountCell, CellEvidence, GeneralStatement, ValueStatus
+from ._general_statement import AmountCell, CellEvidence, GeneralStatement, LayoutIssue, ValueStatus
 from .enumeration import (EvidenceKind, EnumerationInterpretation, _ARCHIVE_EQUITY_ROLES,
                           _ARCHIVE_QUALIFIED_ROLES, _COMPARATIVE_BALANCE_ROLES)
 from .metadata import ContextKind, MetadataObservation, SourceSpan, SPACE, StatementContext
@@ -153,10 +153,12 @@ def _binding_matches(raw: bytes, result: GeneralStatement, cell: AmountCell,
                      rows: List[_Element], contexts: Dict[str, StatementContext],
                      headers: Dict[int, _Element]) -> bool:
     context = cell.context
-    if context is None or context.kind is not ContextKind.PERIOD or contexts.get(context.evidence_id) != context:
+    if context is None or contexts.get(context.evidence_id) != context:
         return False
     role = result.presentation.role_raw
     if role in _ARCHIVE_EQUITY_ROLES:
+        if context.kind is not ContextKind.PERIOD:
+            return False
         anchor = rows[context.row_ordinal].children[context.cell_ordinal]
         rowspan = anchor.attrs.get("rowspan", "")
         return (rowspan.isascii() and rowspan.isdigit()
@@ -169,11 +171,15 @@ def _binding_matches(raw: bytes, result: GeneralStatement, cell: AmountCell,
     dimension = cell.dimension_context
     if role in _ARCHIVE_QUALIFIED_ROLES:
         qualifiers = [item for item in contexts.values() if item.kind is ContextKind.QUALIFIER]
-        return (value_index < len(qualifiers) and dimension == qualifiers[value_index]
+        return (context.kind is ContextKind.PERIOD and value_index < len(qualifiers)
+                and dimension == qualifiers[value_index]
                 and dimension.parent_period_evidence_id == context.evidence_id
                 and cell.column_dimension is None)
     # The value grid follows the period header from left to right.
-    return (dimension is None and cell.column_dimension is None and context.row_ordinal < row_index
+    supported_kind = (context.kind is ContextKind.PERIOD or
+                      (context.kind is ContextKind.UNCLASSIFIED and LayoutIssue.UNRESOLVED_PERIOD in result.issues))
+    return (supported_kind and dimension is None and cell.column_dimension is None
+            and context.row_ordinal < row_index
             and context.cell_ordinal == value_index
                 + len(rows[context.row_ordinal].children) - len(contexts))
 
