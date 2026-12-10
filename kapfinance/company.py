@@ -1,0 +1,368 @@
+"""Local, source-backed financial statements for one KAP report group."""
+
+from collections import defaultdict
+from datetime import date
+import os
+from pathlib import Path
+import re
+import sqlite3
+from typing import List, Optional, Sequence, Tuple, Union
+
+import pandas as pd
+
+from ._catalog import CatalogError, CatalogIntegrityError
+from ._company_catalog import CatalogFiling, catalog_filings
+from ._equity_statement import equity_row_kind, parse_equity_statement
+from ._general_statement import GeneralStatement, _VerifiedStatementSource, parse_statement
+from ._standardization import standardize_statement
+from ._statement_layouts import _COMPANY_ROLES, _LAYOUTS
+from .metadata import ContextKind, PeriodKind, PeriodRelation, StatementPresentation
+from .models import Scope
+
+
+class CompanyError(RuntimeError):
+    """A Company query could not produce a reliable result."""
+
+
+class DataUnavailableError(CompanyError):
+    """No admitted data satisfies the query, or the catalog is unavailable."""
+
+
+class AmbiguousDataError(CompanyError):
+    """The query has competing filing, scope or observation candidates."""
+
+
+class UnsupportedStatementError(CompanyError):
+    """The selected statement cannot be reliably bound to its source contexts."""
+
+
+_DateArg = Optional[Union[date, str]]
+_CatalogPath = Union[str, Path]
+_FilingSelection = Tuple[CatalogFiling, StatementPresentation]
+
+
+def _date(value: _DateArg, name: str) -> Optional[date]:
+    if value is None or type(value) is date:
+        return value
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return date.fromisoformat(value)
+    raise ValueError(f"{name} must be a date or YYYY-MM-DD")
+
+
+def _nominal_period(filing: CatalogFiling) -> Tuple[Optional[int], Optional[int]]:
+    report = filing.metadata.report_metadata
+    return report.nominal_fiscal_year, report.nominal_fiscal_quarter
+
+
+def _choose_filings(candidates: List[_FilingSelection], filing: str) -> List[_FilingSelection]:
+    if filing == "all" or len(candidates) <= 1:
+        return candidates
+
+    grouped = defaultdict(list)
+    for candidate in candidates:
+        period = _nominal_period(candidate[0])
+        if None in period:
+            raise AmbiguousDataError("Unresolved nominal filing period. Select filing='all' or a report_id.")
+        grouped[period].append(candidate)
+
+    selected = []
+    choose = max if filing == "latest" else min
+    for period, group in sorted(grouped.items()):
+        if len(group) == 1:
+            selected.extend(group)
+            continue
+        days = [record.metadata.publication_date for record, _ in group]
+        if None in days:
+            raise AmbiguousDataError(f"Missing publication date in filing period {period}. "
+                                     "Select filing='all' or a report_id.")
+        chosen = choose(days)
+        if days.count(chosen) != 1:
+            raise AmbiguousDataError(f"Multiple filings share publication date {chosen} in period {period}. "
+                                     "Select filing='all' or a report_id.")
+        selected.append(group[days.index(chosen)])
+    return selected
+
+
+def _can_match(
+    presentation: StatementPresentation, start: Optional[date], end: Optional[date], comparative: bool,
+) -> bool:
+    """Skip only statements whose known period headers are all outside the query."""
+    if start is None and end is None:
+        return True
+    periods = [context for context in presentation.contexts if context.kind is not ContextKind.QUALIFIER]
+    return not periods or any(
+        context.end is None or (
+            (comparative or context.relation is PeriodRelation.CURRENT)
+            and (start is None or start <= context.end)
+            and (end is None or context.end <= end)
+        )
+        for context in periods
+    )
+
+
+def _observations(
+    statement: GeneralStatement, filing: CatalogFiling, ticker: str, start: Optional[date],
+    end: Optional[date], comparative: bool, standardized: bool,
+) -> List[dict]:
+    """Project bound physical observations without combining rows or values."""
+    metadata = statement.metadata
+    report = metadata.report_metadata
+    presentation = statement.presentation
+    report_id = report.report_ref.report_id
+    issues = {issue.value for issue in statement.issues}
+    issues.update(row.issue.value for row in statement.rows if row.issue is not None)
+    if issues:
+        raise UnsupportedStatementError(
+            f"{presentation.role_raw} in {report_id} has unsupported source structure "
+            f"({', '.join(sorted(issues))})"
+        )
+
+    mappings = {}
+    if standardized:
+        mapped = standardize_statement(statement)
+        mappings = {row.original.row_ordinal: row.mapping for row in mapped.rows}
+
+    result = []
+    source = {
+        "ticker": ticker,
+        "report_id": report_id,
+        "filing_year": report.nominal_fiscal_year,
+        "filing_quarter": report.nominal_fiscal_quarter,
+        "publication_date": metadata.publication_date,
+        "publication_raw": report.publication_raw,
+        "scope": presentation.scope.value,
+        "statement_role": presentation.role_raw,
+        "statement_ordinal": presentation.statement_ordinal,
+        "statement_span": presentation.statement_span,
+        "document_sha256": report.report_ref.document_sha256,
+        "capture_id": str(statement.capture.capture_id),
+        "source_location": statement.capture.location,
+        "metadata_execution_id": str(filing.execution_id),
+        "metadata_fingerprint": metadata.interpretation_fingerprint,
+    }
+
+    for row in statement.rows:
+        mapping = mappings.get(row.row_ordinal)
+        equity_kind = equity_row_kind(row) if presentation.role_raw in _COMPANY_ROLES["equity statement"] else None
+        row_contexts = set()
+        for cell in row.values:
+            period = cell.context
+            if (period is None or period.relation is None or period.end is None
+                    or period.period_kind is None
+                    or (period.period_kind is PeriodKind.DURATION and period.start is None)):
+                raise UnsupportedStatementError(f"Unbound reporting period in {report_id}, row {row.row_ordinal}")
+            qualifier = cell.dimension_context.qualifier if cell.dimension_context is not None else None
+            dimension = cell.column_dimension
+            key = (period.relation, period.period_kind, period.start, period.end, period.duration_label,
+                   qualifier, dimension.source_index if dimension is not None else None)
+            if key in row_contexts:
+                raise AmbiguousDataError(f"Competing value columns in {report_id}, row {row.row_ordinal}")
+            row_contexts.add(key)
+            if not comparative and period.relation is not PeriodRelation.CURRENT:
+                continue
+            if (start is not None and period.end < start) or (end is not None and period.end > end):
+                continue
+
+            fact = {
+                "account": row.label.raw_text,
+                "amount": cell.reported_amount,
+                "period_start": period.start,
+                "period_end": period.end,
+                "period_kind": period.period_kind.value,
+                "period_relation": period.relation.value,
+                "duration_label": period.duration_label,
+                "currency": presentation.currency if row.uses_presentation_units else None,
+                "scale": presentation.monetary_scale if row.uses_presentation_units else None,
+                "qualifier": qualifier.value if qualifier is not None else None,
+                "column_dimension": dimension,
+                "equity_row_kind": equity_kind.value if equity_kind is not None else None,
+                "section": row.section_heading.raw_text if row.section_heading else None,
+                "typed_parent_row_ordinal": row.typed_parent_row_ordinal,
+                "footnote": row.footnote.raw_text if row.footnote else None,
+                "value_status": cell.status.value,
+                "raw_amount": cell.evidence.raw_text,
+                "raw_titles": cell.raw_titles,
+                **source,
+                "row_ordinal": row.row_ordinal,
+                "cell_ordinal": cell.cell_ordinal,
+                "row_span": row.span,
+                "account_span": row.label.span,
+                "value_span": cell.evidence.span,
+                "period_evidence_id": period.evidence_id,
+                "dimension_evidence_id": (cell.dimension_context.evidence_id
+                                          if cell.dimension_context is not None else None),
+            }
+            if mapping is not None:
+                account = mapping.account
+                fact.update(
+                    account_id=account.account_id if account is not None else None,
+                    account_label=account.label_en if account is not None else None,
+                    mapping_status=mapping.status.value,
+                    mapping_reason=mapping.reason,
+                    candidate_account_ids=mapping.candidate_account_ids,
+                    mapping_rule_ids=mapping.rule_ids,
+                    registry_version=mapping.registry_version,
+                )
+            result.append(fact)
+    return result
+
+
+class Company:
+    """Read admitted financial filings for a case-insensitive KAP report group.
+
+    Supply an existing catalog path or sequence of catalog paths, or set
+    KAPFINANCE_CATALOG to one catalog path. Catalogs are read on each query.
+    """
+
+    def __init__(
+        self, ticker: str, *, catalog: Optional[Union[_CatalogPath, Sequence[_CatalogPath]]] = None,
+    ) -> None:
+        if not isinstance(ticker, str) or not ticker.strip():
+            raise ValueError("ticker must be a nonempty string")
+        self.ticker = ticker.strip().upper()
+        if catalog is None:
+            catalog = os.environ.get("KAPFINANCE_CATALOG")
+        if not catalog:
+            raise DataUnavailableError("Pass catalog= or set KAPFINANCE_CATALOG to an existing catalog.")
+        paths = (catalog,) if isinstance(catalog, (str, Path)) else catalog
+        self._paths = tuple(dict.fromkeys(Path(path).resolve() for path in paths))
+
+    def _filings(
+        self, kind: str, period: Optional[str], scope: Optional[Scope], as_of: Optional[date],
+        report_id: Optional[str],
+    ) -> List[_FilingSelection]:
+        """Apply evidence-backed filing filters before version selection or parsing."""
+        versions = defaultdict(dict)
+        try:
+            for path in self._paths:
+                for record in catalog_filings(path, self.ticker):
+                    metadata = record.metadata
+                    identity = metadata.report_metadata.report_ref.report_id
+                    if report_id is not None and identity != report_id:
+                        continue
+                    versions[identity].setdefault(metadata.interpretation_fingerprint, record)
+        except (CatalogError, OSError, sqlite3.Error) as exc:
+            raise DataUnavailableError(f"Cannot read the local Company catalog: {exc}") from exc
+
+        candidates = []
+        for identity, snapshots in versions.items():
+            for record in snapshots.values():
+                metadata = record.metadata
+                year, quarter = _nominal_period(record)
+                if period is not None and (year is None or quarter is None or period != f"{year:04d}-Q{quarter}"):
+                    continue
+                if as_of is not None and (metadata.publication_date is None or metadata.publication_date > as_of):
+                    continue
+                statements = tuple(s for s in metadata.statements if s.role_raw in _COMPANY_ROLES[kind])
+                if len(statements) != 1:
+                    raise UnsupportedStatementError(f"Expected one supported {kind} role in {identity}")
+                statement, = statements
+                if scope is not None and statement.scope is not scope:
+                    continue
+                if len(snapshots) > 1:
+                    raise AmbiguousDataError(f"Competing catalog interpretations for {identity}.")
+                candidates.append((record, statement))
+
+        return sorted(candidates, key=lambda item: (
+            _nominal_period(item[0])[0] or 0, _nominal_period(item[0])[1] or 0,
+            item[0].metadata.publication_date or date.min, item[0].metadata.report_metadata.report_ref.report_id,
+        ))
+
+    def _statement(
+        self, kind: str, *, start: _DateArg, end: _DateArg, period: Optional[str],
+        scope: Optional[str], filing: str, report_id: Optional[str], as_of: _DateArg,
+        comparative: bool, standardized: bool,
+    ) -> pd.DataFrame:
+        start_day, end_day, cutoff = _date(start, "start"), _date(end, "end"), _date(as_of, "as_of")
+        if start_day is not None and end_day is not None and start_day > end_day:
+            raise ValueError("start must be on or before end")
+        if period is not None and (not isinstance(period, str) or
+                                   re.fullmatch(r"[0-9]{4}-Q[1-4]", period) is None or period.startswith("0000")):
+            raise ValueError("period must be YYYY-Q1 through YYYY-Q4")
+        if scope is not None:
+            selected_scope = Scope(scope)
+        else:
+            selected_scope = None
+        if filing not in ("latest", "first", "all"):
+            raise ValueError("filing must be 'latest', 'first', or 'all'")
+        if report_id is not None and (not isinstance(report_id, str) or not report_id.strip()):
+            raise ValueError("report_id must be a nonempty string")
+        if type(comparative) is not bool or type(standardized) is not bool:
+            raise ValueError("comparative and standardized must be booleans")
+
+        candidates = self._filings(kind, period, selected_scope, cutoff, report_id)
+        # Determine the chosen version within each scope, then apply observation dates.
+        selected = []
+        for group_scope in Scope:
+            group = [item for item in candidates if item[1].scope is group_scope]
+            selected.extend(_choose_filings(group, filing))
+        observations = []
+        for record, presentation in selected:
+            if not _can_match(presentation, start_day, end_day, comparative):
+                continue
+            try:
+                source, enumeration = record.load()
+                metadata = record.metadata
+                verified = _VerifiedStatementSource(source, enumeration, metadata)
+                if kind == "equity statement":
+                    parsed = parse_equity_statement(source, enumeration, metadata, verified_source=verified)
+                else:
+                    parsed = parse_statement(source, enumeration, metadata, _LAYOUTS[presentation.role_raw],
+                                             verified_source=verified)
+                if parsed.presentation != presentation:
+                    raise CatalogIntegrityError("Parser returned a different statement")
+                observations.extend(_observations(parsed, record, self.ticker, start_day, end_day,
+                                                  comparative, standardized))
+            except (ValueError, StopIteration, CatalogError, OSError, sqlite3.Error) as exc:
+                identity = record.metadata.report_metadata.report_ref.report_id
+                raise UnsupportedStatementError(f"Cannot replay {kind} for {identity}: {exc}") from exc
+
+        if not observations:
+            raise DataUnavailableError(f"No {kind} observations for {self.ticker} match the query.")
+        if len({row["scope"] for row in observations}) != 1:
+            raise AmbiguousDataError("Matching observations span multiple consolidation scopes. Pass scope= explicitly.")
+        return pd.DataFrame(observations, dtype=object)
+
+    def balance_sheet(
+        self, *, start: _DateArg = None, end: _DateArg = None, period: Optional[str] = None,
+        scope: Optional[str] = None, filing: str = "latest", report_id: Optional[str] = None,
+        as_of: _DateArg = None, comparative: bool = False, standardized: bool = False,
+    ) -> pd.DataFrame:
+        """Return source-backed balance sheet observations as a long DataFrame."""
+        return self._statement(
+            "balance sheet", start=start, end=end, period=period, scope=scope, filing=filing,
+            report_id=report_id, as_of=as_of, comparative=comparative, standardized=standardized,
+        )
+
+    def income_statement(
+        self, *, start: _DateArg = None, end: _DateArg = None, period: Optional[str] = None,
+        scope: Optional[str] = None, filing: str = "latest", report_id: Optional[str] = None,
+        as_of: _DateArg = None, comparative: bool = False, standardized: bool = False,
+    ) -> pd.DataFrame:
+        """Return source-backed income statement observations as a long DataFrame."""
+        return self._statement(
+            "income statement", start=start, end=end, period=period, scope=scope, filing=filing,
+            report_id=report_id, as_of=as_of, comparative=comparative, standardized=standardized,
+        )
+
+    def cash_flow(
+        self, *, start: _DateArg = None, end: _DateArg = None, period: Optional[str] = None,
+        scope: Optional[str] = None, filing: str = "latest", report_id: Optional[str] = None,
+        as_of: _DateArg = None, comparative: bool = False, standardized: bool = False,
+    ) -> pd.DataFrame:
+        """Return source-backed cash flow observations as a long DataFrame."""
+        return self._statement(
+            "cash flow", start=start, end=end, period=period, scope=scope, filing=filing,
+            report_id=report_id, as_of=as_of, comparative=comparative, standardized=standardized,
+        )
+
+    def equity_statement(
+        self, *, start: _DateArg = None, end: _DateArg = None, period: Optional[str] = None,
+        scope: Optional[str] = None, filing: str = "latest", report_id: Optional[str] = None,
+        as_of: _DateArg = None, comparative: bool = False, standardized: bool = False,
+    ) -> pd.DataFrame:
+        """Return source-backed equity statement observations as a long DataFrame."""
+        return self._statement(
+            "equity statement", start=start, end=end, period=period, scope=scope, filing=filing,
+            report_id=report_id, as_of=as_of, comparative=comparative, standardized=standardized,
+        )

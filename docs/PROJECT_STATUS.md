@@ -1,6 +1,13 @@
 # Kapfinance — Project status
 
-**As of 11 December 2026** | Package version 1.1.10 | Phase 2 closed. Phase 3 integrated for manual PR review.
+**As of 11 December 2026** | Package version 1.1.10 | Phases 2 and 3 closed. Phase 4 started.
+
+## Phase 3 closure and Phase 4 start
+
+Phase 3 was formally accepted and merged through PR #8. The accepted `main`
+HEAD is `c0caf1108e5cc237827d4236987f14fce0b38788`. Phase 4 starts from this
+commit on `feature/phase-4-public-api` and exposes the existing registry,
+parsers and catalog through the public [Company API](COMPANY_API.md).
 
 ## Phase 3 final integration
 
