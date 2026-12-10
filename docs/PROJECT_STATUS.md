@@ -1,6 +1,20 @@
 # Kapfinance — Project status
 
-**As of 10 December 2026** | Package version 1.1.10 | Phase 2F closed. Phase 2G final integration.
+**As of 11 December 2026** | Package version 1.1.10 | Phase 2 closed. Phase 3 integrated for manual PR review.
+
+## Phase 3 final integration
+
+The Phase 3 branch implements the internal standardization registry `1.1.0` with 63 bilingual canonical accounts and 255 contextual rules. The release adds core equity and finance cash-flow accounts and covers the reviewed general, holding and bank variants. Competing source rows for the same canonical account and physical statement context retain their candidates and conflicting status. The source and metadata records retain the original amounts, periods, presentation and filing versions.
+
+The final replay covered the 24 frozen reports and 13 targeted members from existing archive evidence. It mapped 9,566 of 51,833 populated cells and assigned accounts to 2,433 of 34,752 blanks. The Phase 2G cumulative aggregate was used to check statement-role coverage. See [release validation](TAXONOMY_DESIGN.md#release-validation) for the denominators and scope.
+
+Windows CPython 3.14 passed 32 focused tests, all 1,286 source tests, and all 1,286 tests against the offline-built wheel installed outside the checkout.
+
+## Phase 2 closure
+
+Phase 2G and Phase 2 were formally accepted and merged through PR #7 at accepted main HEAD `e58fca2734d20a04f9363611c6304729b1b19d1c`. The closing evidence covers 2,881 verified original archive reports and 12,990 enumerated statements. Extraction was verified for 12,906 statements and for every statement in 2,809 reports. The 19,064 older extracted-only files remain unverified. See the [Phase 2G integration record](#phase-2g-final-integration) for the recorded findings and coverage limits.
+
+Phase 3 starts from the accepted main commit on `feature/phase-3-financial-standardization` with an internal [financial account registry](TAXONOMY_DESIGN.md#first-standardization-release).
 
 ## Phase 2F closure
 

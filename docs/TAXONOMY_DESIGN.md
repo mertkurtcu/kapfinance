@@ -1,6 +1,35 @@
 # Kapfinance — Financial taxonomy and standardization proposal
 
-29 November 2026 | Research/design only, no mappings implemented or tested yet. This design accompanies the approved-architecture gate in the roadmap.
+## First standardization release
+
+Registry `1.1.0` is the default for the Phase 3 release candidate. It pairs 63 stable Kapfinance account IDs with English and Turkish labels and supplies 255 rules for core balance sheet, income, cash flow and equity accounts. Covered templates include general companies, holdings, conventional and participation banks, insurers and finance companies. Pass `REGISTRIES["1.0.0"]` as the `registry` argument to use the original rule set.
+
+Pass an existing parser result to the internal `kapfinance._standardization.standardize_statement` function. The result retains the original statement and every parsed row. Its `observations()` iterator yields each physical cell in source order, with its account decision, as-filed amount, currency and scale. The original rows and cells provide labels, spans, periods, dimensions, value status and typed-row evidence. The original statement provides capture, filing snapshot, presentation scope and metadata provenance. A mapping neither rescales amounts nor establishes a common IAS 29 measurement basis between filings.
+
+Rules use the verified statement role sequence, source row class token, exact caption and relevant section, period and monetary context. Insurance premium rules require the corresponding life or non-life technical income row. Participation funds and profit share have their own IDs. Equity rules require a bound prior or current row block and retain every original ownership and component column. Opening, restated opening, closing and movement accounts have distinct IDs. Row tokens identify presentation positions in these exports. Official taxonomy concept QNames and taxonomy release metadata have not been established for the inputs. Turkish canonical display labels are available for all accounts, and synthetic tests exercise explicit Turkish source aliases for selected general balance-sheet rows.
+
+Each decision records the registry version, source row token, reason and applicable rule IDs. An unknown locator or insufficient context stays unmapped. Contradictory evidence at a registered locator, a duplicate locator, or distinct mapped rows competing for the same account and physical period and dimension in a statement are flagged as conflicting. Multiple compatible account IDs stay ambiguous. The original rows and candidate IDs are retained for review. An account can be identified independently of whether its value cell is populated, blank or has a display/title conflict.
+
+### Release validation
+
+The replay checked all 24 frozen reports against the existing frozen member digests, plus four finance-company reports and nine variant reports against the existing archive manifest. The sampled variants covered split and alternate general-company, holding-company, alternate banking and participation banking templates. All 255 rules were exercised. The replay checked source cells with the Phase 2 evidence reader and verified that standardization returned every parsed row and cell in source order. Each sampled report had mapped populated observations in balance sheet, income, cash flow and equity.
+
+| Validation set | Reports | Mapped / populated cells | Assigned / blank cells |
+| --- | ---: | ---: | ---: |
+| Frozen general companies | 10 | 4,114 / 18,585 | 474 / 15,113 |
+| Frozen banks | 10 | 2,499 / 16,812 | 445 / 3,216 |
+| Frozen insurance companies | 4 | 728 / 5,529 | 48 / 135 |
+| Targeted finance companies | 4 | 892 / 4,466 | 148 / 1,148 |
+| Targeted variants | 9 | 1,333 / 6,441 | 1,318 / 15,140 |
+| Total | 37 | 9,566 / 51,833 | 2,433 / 34,752 |
+
+Populated cells have a successfully parsed amount, including explicit zero. Each physical dimensional cell counts separately. The replay also retained one display/title conflict with an assigned account and a missing amount. The samples yielded no ambiguous or conflicting account assignments. Synthetic tests exercise both outcomes.
+
+The existing Phase 2G cumulative aggregate lists 44 raw roles. The 40 roles with at least one release rule account for 12,671 of 12,990 enumerated statements. Cell-level coverage was measured only on the frozen and targeted samples. Off-balance-sheet, typed per-share and detailed account coverage remain outside the core rule set. See the [Phase 2G integration record](PROJECT_STATUS.md#phase-2g-final-integration).
+
+## Historical design proposal
+
+29 November 2026 | The following design preceded the implementation and records the longer-term taxonomy goals.
 
 ## Evidence and boundaries
 

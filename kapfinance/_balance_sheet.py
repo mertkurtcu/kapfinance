@@ -8,7 +8,15 @@ from .metadata import MetadataInterpretation, PeriodKind
 from .source import IngestedSource
 
 
-_LAYOUT = StatementLayout("general_role_210015", "balance sheet", PeriodKind.INSTANT, (2,))
+_LAYOUT = StatementLayout(
+    "general_role_210015", "balance sheet", PeriodKind.INSTANT, (2,),
+    section_labels=(
+        "CURRENT ASSETS", "NON-CURRENT ASSETS", "CURRENT LIABILITIES",
+        "NON-CURRENT LIABILITIES", "EQUITY",
+        "DÖNEN VARLIKLAR", "DURAN VARLIKLAR", "KISA VADELİ YÜKÜMLÜLÜKLER",
+        "UZUN VADELİ YÜKÜMLÜLÜKLER", "ÖZKAYNAKLAR",
+    ),
+)
 
 
 def parse_balance_sheet(
