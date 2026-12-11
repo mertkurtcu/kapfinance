@@ -154,6 +154,7 @@ def _observations(
     }
 
     for row in statement.rows:
+        account_label = " ".join(row.label.raw_text.split())
         mapping = mappings.get(row.row_ordinal)
         equity_kind = equity_row_kind(row) if presentation.role_raw in _COMPANY_ROLES["equity statement"] else None
         row_contexts = set()
@@ -176,7 +177,7 @@ def _observations(
                 continue
 
             fact = {
-                "account": row.label.raw_text,
+                "account": account_label,
                 "amount": cell.reported_amount,
                 "period_start": period.start,
                 "period_end": period.end,

@@ -48,7 +48,8 @@ def balance(*, cash="1.234,5600", publication="06.02.2026 10:20:30", currency="1
 
 def test_company_default_and_standardized_preserve_original_facts(tmp_path, monkeypatch):
     path = tmp_path / "catalog.sqlite"
-    raw = balance()
+    source_label = b"\n  Cash and cash equivalents\t\n"
+    raw = balance().replace(b"Cash and cash equivalents", source_label, 1)
     report, capture, execution = admit(SQLiteCatalog(path), raw)
     original_db = path.read_bytes()
     monkeypatch.setenv("KAPFINANCE_CATALOG", str(path))
@@ -63,6 +64,10 @@ def test_company_default_and_standardized_preserve_original_facts(tmp_path, monk
     assert frame.currency.tolist() == ["TRY"] * 3 and frame.scale.tolist() == [1000] * 3
     assert "account_id" not in frame
     row = frame.iloc[0]
+    assert row.account == "Cash and cash equivalents"
+    span = row.account_span
+    assert SourceSpan.from_slice(raw, span.start_byte, span.end_byte_exclusive) == span
+    assert source_label in raw[span.start_byte:span.end_byte_exclusive]
     assert (row.report_id, row.document_sha256, row.capture_id, row.metadata_execution_id) == (
         report, capture.document.sha256, str(capture.capture.capture_id), execution,
     )
@@ -80,6 +85,32 @@ def test_company_default_and_standardized_preserve_original_facts(tmp_path, monk
     assert prior.iloc[-1].account == "Custom account"
     assert prior.iloc[-1].mapping_status == "unmapped"
     assert path.read_bytes() == original_db
+
+
+@pytest.mark.parametrize(
+    "method,raw",
+    [
+        pytest.param("balance_sheet", balance_report(_balance_row(4, "Other movements", "1", "2")),
+                     id="balance_sheet"),
+        pytest.param("income_statement", income_report(income_row(15, "Other movements", ("1", "2")),
+                                                       headers=_cumulative()), id="income_statement"),
+        pytest.param("cash_flow", cash_report(cash_row(2, "Other movements", "1", "2")), id="cash_flow"),
+        pytest.param("equity_statement", equity_report(Family.GENERAL), id="equity_statement"),
+    ],
+)
+def test_company_projects_single_line_account_labels(tmp_path, method, raw):
+    source_label = b"\n\tOther&nbsp;  movements\n    &amp; adjustments \t"
+    raw = raw.replace(b"Other movements", source_label)
+    path = tmp_path / "catalog.sqlite"
+    report_id, _, _ = admit(SQLiteCatalog(path), raw)
+    read = getattr(kf.Company("TEST", catalog=path), method)
+    frame = read(report_id=report_id, comparative=True)
+    assert "Other movements & adjustments" in frame.account.tolist()
+    assert all(label == " ".join(label.split()) for label in frame.account)
+    for span in frame.loc[frame.account == "Other movements & adjustments", "account_span"]:
+        assert source_label in raw[span.start_byte:span.end_byte_exclusive]
+    standardized = read(report_id=report_id, comparative=True, standardized=True)
+    pd.testing.assert_frame_equal(frame, standardized[frame.columns])
 
 
 def test_history_cutoff_filters_before_choosing_versions_and_deduplicates_captures(tmp_path):
