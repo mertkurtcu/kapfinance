@@ -17,7 +17,7 @@ ROLES = [
 
 def test_public_exports_and_signatures(tmp_path):
     assert "FinancialDataManager" in kapfinance.__all__
-    assert kapfinance.__version__ == "2.0.1"
+    assert kapfinance.__version__ == "2.1.0"
     assert str(inspect.signature(FinancialDataManager)) == "(folder_path: str)"
     manager = FinancialDataManager(str(tmp_path))
     assert str(inspect.signature(manager.list_available_tickers)) == "() -> list"

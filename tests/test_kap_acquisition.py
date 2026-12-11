@@ -1,23 +1,27 @@
 """Deterministic tests for public KAP acquisition and catalog-backed queries."""
 
+from contextlib import closing
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from email.message import Message
 from hashlib import sha256
 from io import BytesIO
+import sqlite3
 from urllib.error import HTTPError, URLError
 from uuid import UUID
 
 import pytest
 
 import kapfinance as kf
-from kapfinance import _kap_cache, _kap_public as public
-from kapfinance._catalog import SQLiteSourceCatalog
-from kapfinance.enumeration import FAMILIES, Family, _FINANCE_ROLES
+from kapfinance import _kap_cache, _kap_public as public, metadata
+from kapfinance._catalog import CatalogIntegrityError, SQLiteSourceCatalog
+from kapfinance._catalog_interpretations import SQLiteCatalog
+from kapfinance.enumeration import FAMILIES, Family, ParserProfile, _FINANCE_ROLES
 
 from test_banking_balance_sheet import _report as bank_report, _row as bank_row
 from test_banking_income_and_off_balance_sheet import _duration_report
-from test_company import balance, cash_report, cash_row, equity_report, income_report, income_row, _cumulative
+from test_company import admit, balance, cash_report, cash_row, equity_report, income_report, income_row, _cumulative
 from test_insurance_statement import _report as insurance_report
 from test_metadata_resolution import duration, instant
 
@@ -132,6 +136,91 @@ def test_company_acquires_only_one_source_and_replays_all_four_statements(tmp_pa
     assert len(calls) == 5
 
 
+def _switch_profile(monkeypatch, version):
+    """Change the profile identity while retaining native parsing in routine tests."""
+    profile = replace(ParserProfile.current(), lxml_version=version)
+    monkeypatch.setattr(ParserProfile, "current", lambda: profile)
+
+
+@pytest.mark.parametrize(("before", "after", "offline"), [
+    ((6, 0, 2, 0), (6, 2, 1, 0), False),
+    ((6, 2, 1, 0), (6, 0, 2, 0), True),
+], ids=["upgrade-fresh-cache", "downgrade-offline"])
+def test_cache_replays_compatible_parser_profiles(tmp_path, monkeypatch, kap, before, after, offline):
+    _, calls, _ = kap
+    path = tmp_path / "cache.sqlite3"
+    _switch_profile(monkeypatch, before)
+    company = kf.Company("TEST", cache_path=path)
+    methods = ("balance_sheet", "income_statement", "cash_flow", "equity_statement")
+    original = [getattr(company, method)(standardized=True) for method in methods]
+    report = original[0].report_id.iloc[0]
+    execution = UUID(original[0].metadata_execution_id.iloc[0])
+    catalog = SQLiteCatalog(path)
+    assert catalog.replay_execution("metadata", execution) == "VERIFIED"
+    saved_bytes = path.read_bytes()
+
+    _switch_profile(monkeypatch, after)
+    assert catalog.replay_execution("metadata", execution) == "PROFILE_UNAVAILABLE"
+    replay = kf.Company("TEST", cache_path=path, offline=offline)
+    for method, expected in zip(methods, original):
+        read = getattr(replay, method)
+        assert read(standardized=True).equals(expected)
+        assert read(report_id=report, standardized=True).equals(expected)
+    assert path.read_bytes() == saved_bytes
+    assert len(calls) == 5
+
+
+def test_cache_rejects_changed_statement_mapping_on_profile_replay(tmp_path, monkeypatch, kap):
+    _, calls, _ = kap
+    path = tmp_path / "cache.sqlite3"
+    company = kf.Company("TEST", cache_path=path)
+    company.balance_sheet()
+    saved_bytes = path.read_bytes()
+    _switch_profile(monkeypatch, (0, 0, 0, 0))
+    resolve = metadata._Resolution.report
+
+    def changed_mapping(resolution, *args):
+        result = resolve(resolution, *args)
+        statement = result.statements[0]
+        span = replace(statement.header_span, span_sha256="a" * 64)
+        return replace(result, statements=(replace(statement, header_span=span), *result.statements[1:]))
+
+    monkeypatch.setattr(metadata._Resolution, "report", changed_mapping)
+    with pytest.raises(kf.UnsupportedStatementError, match="Physical statement mapping changed"):
+        company.balance_sheet()
+    assert path.read_bytes() == saved_bytes
+    assert len(calls) == 5
+
+
+def test_cache_reports_corrupt_bytes_even_when_profile_is_unavailable(tmp_path, monkeypatch, kap):
+    _, calls, _ = kap
+    path = tmp_path / "cache.sqlite3"
+    prior = kf.Company("TEST", cache_path=path).balance_sheet()
+    report = prior.report_id.iloc[0]
+    _switch_profile(monkeypatch, (0, 0, 0, 0))
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("DROP TRIGGER source_documents_no_update")
+        raw, = db.execute("SELECT raw_bytes FROM source_documents").fetchone()
+        db.execute("UPDATE source_documents SET raw_bytes = ?", (b"!" + raw[1:],))
+
+    with pytest.raises(kf.DataUnavailableError, match="Invalid stored source") as error:
+        kf.Company("TEST", cache_path=path, offline=True).balance_sheet(report_id=report)
+    assert isinstance(error.value.__cause__, CatalogIntegrityError)
+    assert len(calls) == 5
+
+
+def test_explicit_catalog_requires_recorded_profile(tmp_path, monkeypatch, kap):
+    _, calls, _ = kap
+    path = tmp_path / "catalog.sqlite3"
+    admit(SQLiteCatalog(path), balance())
+    saved_bytes = path.read_bytes()
+    _switch_profile(monkeypatch, (0, 0, 0, 0))
+    with pytest.raises(kf.UnsupportedStatementError, match="recorded parser profile is unavailable"):
+        kf.Company("TEST", catalog=path).balance_sheet()
+    assert path.read_bytes() == saved_bytes
+    assert not calls
+
+
 def test_refresh_preserves_versions_and_never_falls_back_on_a_bad_current_export(tmp_path, kap):
     responses, calls, issuer = kap
     company = kf.Company("TEST", cache_path=tmp_path / "cache.sqlite3")
@@ -168,6 +257,22 @@ def test_public_listing_cannot_claim_history(tmp_path, kap, filters):
     with pytest.raises(kf.DataUnavailableError, match="cannot establish complete filing history"):
         kf.Company("TEST", cache_path=tmp_path / "cache.sqlite3").balance_sheet(**filters)
     assert not calls
+
+
+@pytest.mark.parametrize("method", ("balance_sheet", "income_statement", "cash_flow", "equity_statement"))
+def test_date_range_cannot_return_only_latest_listed_quarter(tmp_path, kap, method):
+    _, calls, _ = kap
+    read = getattr(kf.Company("TEST", cache_path=tmp_path / "cache.sqlite3"), method)
+    with pytest.raises(kf.CoverageError) as error:
+        read(start="2025-01-01", end="2025-12-31")
+    assert error.value.coverage == kf.PeriodCoverage(
+        ("2025-Q1", "2025-Q2", "2025-Q3", "2025-Q4"),
+        ("2025-Q4",), ("2025-Q1", "2025-Q2", "2025-Q3"), ("2025-Q1", "2025-Q2", "2025-Q3"),
+    )
+    with pytest.raises(kf.CoverageError) as old_quarter:
+        read(period="2025-Q3")
+    assert old_quarter.value.coverage.unsupported == ("2025-Q3",)
+    assert calls == [public.DIRECTORY, PROFILE, SEARCH]
 
 
 def test_quarter_limit_fails_without_downloading_a_subset(tmp_path, kap):

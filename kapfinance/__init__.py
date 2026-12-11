@@ -1,11 +1,12 @@
 from .company import (
-    AmbiguousDataError, Company, CompanyError, DataUnavailableError, UnsupportedStatementError,
+    AmbiguousDataError, Company, CompanyError, CoverageError, DataUnavailableError, PeriodCoverage,
+    UnsupportedStatementError,
 )
 from .financial_data_manager import FinancialDataManager
 
 __all__ = [
     "Company", "CompanyError", "DataUnavailableError", "AmbiguousDataError",
-    "UnsupportedStatementError", "FinancialDataManager",
+    "UnsupportedStatementError", "CoverageError", "PeriodCoverage", "FinancialDataManager",
 ]
 
-__version__ = "2.0.1"
+__version__ = "2.1.0"

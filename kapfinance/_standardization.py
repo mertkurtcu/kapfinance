@@ -7,7 +7,7 @@ from enum import Enum
 import re
 from typing import Iterator, Mapping, Optional, Tuple
 
-from ._account_registry import AccountRegistry, AccountRule, CanonicalAccount, REGISTRY_V1_1
+from ._account_registry import AccountRegistry, AccountRule, CanonicalAccount, REGISTRY_V1_2
 from ._general_statement import AmountCell, CellEvidence, GeneralStatement, StatementRow, _row_number
 from .enumeration import Family, _ARCHIVE_QUALIFIED_ROLES, _REMEDIATION_CONFIG, _role_family
 from .metadata import ContextAxis, PeriodKind, SPACE
@@ -166,7 +166,7 @@ def _flag_account_collisions(rows: Tuple[StandardizedRow, ...]) -> Tuple[Standar
 
 
 def standardize_statement(
-    statement: GeneralStatement, *, registry: AccountRegistry = REGISTRY_V1_1,
+    statement: GeneralStatement, *, registry: AccountRegistry = REGISTRY_V1_2,
 ) -> StandardizedStatement:
     """Apply one account registry to parser output without rewriting source facts."""
     presentation = statement.presentation

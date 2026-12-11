@@ -198,6 +198,61 @@ def test_scope_selection_and_unknown_units(tmp_path):
     assert frame.currency.tolist() == frame.scale.tolist() == [None] * 3
     with pytest.raises(kf.DataUnavailableError):
         company.balance_sheet(scope="unknown")
+    preferred = kf.Company("TEST", catalog=path, scope="consolidated")
+    assert set(preferred.balance_sheet().report_id) == {consolidated}
+    assert set(preferred.balance_sheet(scope="unconsolidated").report_id) == {standalone}
+    with pytest.raises(ValueError):
+        kf.Company("TEST", catalog=path, scope="either")
+    with pytest.raises(ValueError, match="presentation"):
+        preferred.balance_sheet(presentation="wide")
+
+
+def test_local_coverage_requires_current_observations_and_selected_scope(tmp_path):
+    path = tmp_path / "catalog.sqlite"
+    catalog = SQLiteCatalog(path)
+    admit(catalog, balance())
+    q3 = balance(publication="01.11.2025").replace(
+        b"Current Period 31.12.2025", b"Current Period 30.09.2025", 1,
+    ).replace(b"<div>Period:4</div>", b"<div>Period:3</div>")
+    admit(catalog, q3.replace(b">Consolidated<", b">Unconsolidated<", 1), name="TEST_0043_2025_3.xls")
+    company = kf.Company("TEST", catalog=path, scope="consolidated")
+
+    with pytest.raises(kf.CoverageError) as error:
+        company.balance_sheet(start="2024-12-31", end="2025-12-31", comparative=True)
+    coverage = error.value.coverage
+    assert coverage.available == ("2025-Q4",)
+    assert coverage.missing == ("2024-Q4", "2025-Q1", "2025-Q2", "2025-Q3")
+    assert coverage.unsupported == ()
+
+    admit(catalog, q3, name="TEST_0044_2025_3.xls")
+    frame = company.balance_sheet(start="2025-09-30", end="2025-12-31", comparative=True)
+    assert frame.attrs["period_coverage"] == kf.PeriodCoverage(
+        ("2025-Q3", "2025-Q4"), ("2025-Q3", "2025-Q4"), (), (),
+    )
+    assert frame.period_end.unique().tolist() == [date(2025, 9, 30), date(2025, 12, 31)]
+    prior = company.balance_sheet(period="2025-Q4", end="2024-12-31", comparative=True)
+    assert set(prior.period_end) == {date(2024, 12, 31)}
+
+
+def test_simple_presentation_preserves_competing_labels_and_source_locators(tmp_path):
+    path = tmp_path / "catalog.sqlite"
+    raw = balance_report(
+        _balance_row(4, "Same label", "1.234,5600", "5"),
+        _balance_row(22, "Same label", "2", ""),
+    )
+    admit(SQLiteCatalog(path), raw)
+    company = kf.Company("TEST", catalog=path)
+    frame = company.balance_sheet(comparative=True, standardized=True, presentation="simple")
+    original = company.balance_sheet(comparative=True, standardized=True)
+    assert set(frame.account) == {"Same label"}
+    assert frame.amount.tolist() == [Decimal("1234.5600"), Decimal(5), Decimal(2), None]
+    assert frame.amount.iloc[0].as_tuple() == Decimal("1234.5600").as_tuple()
+    assert frame.source.map(lambda item: item.value_span).tolist() == original.value_span.tolist()
+    assert frame.source.map(lambda item: item.metadata_execution_id).tolist() == original.metadata_execution_id.tolist()
+    assert frame.value_status.tolist() == original.value_status.tolist()
+    assert frame.attrs == original.attrs
+    assert str(frame.scale.dtype) == "Int64"
+    assert len(frame.columns) < len(original.columns)
 
 
 def test_income_cash_flow_and_equity_use_actual_column_and_block_periods(tmp_path):
