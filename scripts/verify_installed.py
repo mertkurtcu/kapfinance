@@ -16,13 +16,14 @@ def main() -> None:
         env.pop("PYTHONPATH", None)
         env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
         smoke = (
-            "import kapfinance, kapfinance.models; "
+            "import kapfinance, kapfinance.company, kapfinance.models; "
             "from pathlib import Path; from importlib import metadata; "
             f"root=Path({str(root)!r}); "
             "assert root not in Path(kapfinance.__file__).resolve().parents; "
+            "assert root not in Path(kapfinance.company.__file__).resolve().parents; "
             "assert root not in Path(kapfinance.models.__file__).resolve().parents; "
             "assert kapfinance.__version__ == metadata.version('kapfinance') == '1.1.10'; "
-            "assert kapfinance.__all__ == ['FinancialDataManager']; "
+            "assert {'Company', 'FinancialDataManager'} <= set(kapfinance.__all__); "
             "print('Installed package:', kapfinance.__file__)"
         )
         subprocess.run([sys.executable, "-I", "-c", smoke], cwd=target, env=env, check=True)

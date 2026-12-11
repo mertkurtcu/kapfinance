@@ -1,4 +1,21 @@
-📊 kapfinance — FinancialDataManager
+# Kapfinance
+
+## Company API
+
+`Company` reads source-backed financial statements from an existing local
+Kapfinance catalog. Set `KAPFINANCE_CATALOG` to the catalog file.
+
+```python
+import kapfinance as kf
+
+company = kf.Company("THYAO")
+balance = company.balance_sheet()
+```
+
+The [Company usage guide](docs/COMPANY_API.md) covers the four statement
+methods, reporting-period and filing filters, and account standardization.
+
+## FinancialDataManager
 
 Kamuyu Aydınlatma Platformu’ndan (KAP) indirilen finansal tablo dosyalarını otomatik olarak tarayan, işleyen, ölçeklendiren ve pandas DataFrame formatında zaman serilerine dönüştüren bir Python paketidir.
 

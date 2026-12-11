@@ -14,7 +14,15 @@ Phase 2E is complete and merged through PR #5 at accepted `main` HEAD `dc9e8813f
 
 Phase 2F is complete and merged through PR #6 at accepted `main` HEAD `74c42f91ded9964098895be3758e0abc088b79a8`.
 
-Phase 2G and Phase 2 are closed after the merge of PR #7 at `e58fca2734d20a04f9363611c6304729b1b19d1c`. Phase 3 is integrated on its feature branch for manual PR review. See the [Phase 2 closure record](PROJECT_STATUS.md#phase-2-closure), the [Phase 3 integration record](PROJECT_STATUS.md#phase-3-final-integration), and the [standardization scope](TAXONOMY_DESIGN.md#first-standardization-release).
+Phase 2G and Phase 2 are closed after the merge of PR #7 at `e58fca2734d20a04f9363611c6304729b1b19d1c`. See the [Phase 2 closure record](PROJECT_STATUS.md#phase-2-closure).
+
+Phase 3 is closed after the merge of PR #8 at `c0caf1108e5cc237827d4236987f14fce0b38788`. See the [Phase 3 closure record](PROJECT_STATUS.md#phase-3-closure-and-phase-4-start).
+
+Phase 4 final integration is on `feature/phase-4-public-api` for manual
+PR review. The [Company API](COMPANY_API.md) reads existing local catalogs
+and supports filing versions, calendar-date cutoffs, consolidation and
+optional standardization. The complete source and installed-wheel suites
+passed. See the [Phase 4 integration record](PROJECT_STATUS.md#phase-4-final-integration).
 
 ## Historical accelerated Phase 2B plan
 
@@ -27,7 +35,7 @@ Phase 2B.4 used standard-library SQLite with internal BLOB storage. Extended com
 
 Phase 2B.4 was formally accepted on 8 December 2026. Both local suites passed 1,170 tests each, remote CI passed 24/24 jobs, and genuine historical-profile verification passed. Phase 2B.5 is authorized for bounded representative archive validation across general companies, banks, insurance companies, and multiple reporting periods. Verify exact source identity, enumeration, metadata, and catalog integrity using the frozen sample. Keep private data outside Git. Final Phase 2B review and merge authorization remain separate.
 
-The eventual `Company`, `Report`, and `Catalog` API remains a separate milestone. The later archive-validation and merge gates remain separate.
+The public `Report` and `Catalog` interfaces remain future milestones.
 
 ## Historical roadmap
 

@@ -80,14 +80,17 @@ def _load_source(connection: sqlite3.Connection,
 class SQLiteSourceCatalog:
     """Store sources in a trusted local database using one transaction per call."""
 
-    def __init__(self, path: Union[str, Path]) -> None:
+    def __init__(self, path: Union[str, Path], *, read_only: bool = False) -> None:
         self._uri = Path(path).resolve().as_uri()
-        with self._transaction(write=True, initialize=True):
+        self._read_only = read_only
+        with self._transaction(write=not read_only, initialize=not read_only):
             pass
 
     @contextmanager
     def _transaction(self, *, write: bool = False,
                      initialize: bool = False) -> Iterator[sqlite3.Connection]:
+        if self._read_only and (write or initialize):
+            raise CatalogError("Catalog is open for read-only access")
         mode = "rwc" if initialize else "rw" if write else "ro"
         with closing(sqlite3.connect(f"{self._uri}?mode={mode}", uri=True,
                                      isolation_level=None)) as connection, connection:

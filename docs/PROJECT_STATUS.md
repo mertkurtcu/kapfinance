@@ -1,6 +1,38 @@
 # Kapfinance — Project status
 
-**As of 11 December 2026** | Package version 1.1.10 | Phase 2 closed. Phase 3 integrated for manual PR review.
+**As of 11 December 2026** | Package version 1.1.10 | Phases 2 and 3 closed. Phase 4 final integration.
+
+## Phase 4 final integration
+
+The `feature/phase-4-public-api` branch exposes read-only statements from
+existing local catalogs. The release review corrected date-range queries
+that could be blocked by filing ties outside the requested range. Within a
+relevant quarter, filing selection still precedes the observation-date
+filter so a range cannot revive a superseded filing. The installed-wheel
+smoke check now verifies both public entry points.
+
+The [Company API](COMPANY_API.md) retains physical report identity,
+source spans, original account labels, units and dimensions. Optional
+standardization preserves unmapped and conflicting observations alongside
+mapped accounts. Publication cutoffs are end-of-day on the source calendar.
+
+The README and API guide examples passed against synthetic catalogs and four
+existing private THYAO filings. The four default queries returned 289 balance
+sheet, 142 income statement, 208 cash flow and 651 equity observations for
+2025 Q4. The 4 August 2026 cutoff selected two eligible filings. The 2026 Q2
+income example retained four distinct reporting intervals, with identical
+original observations in both account modes.
+
+On Windows CPython 3.14.0, all 1,298 source tests and all 1,298 tests against
+the offline-built, non-editable wheel passed. The wheel suite ran outside
+the checkout. Manual PR review is the next integration gate.
+
+## Phase 3 closure and Phase 4 start
+
+Phase 3 was formally accepted and merged through PR #8. The accepted `main`
+HEAD is `c0caf1108e5cc237827d4236987f14fce0b38788`. Phase 4 starts from this
+commit on `feature/phase-4-public-api` and exposes the existing registry,
+parsers and catalog through the public [Company API](COMPANY_API.md).
 
 ## Phase 3 final integration
 

@@ -1,5 +1,8 @@
 # Kapfinance — Public API design
 
+The [Company API reference](COMPANY_API.md) documents the implemented Phase 4
+interface. The design proposals below record earlier planning.
+
 29 November 2026 | Proposal only; code examples are illustrative, not executable against v1.1.10. Preserve existing entry point while introducing a lossless canonical API.
 
 ## 1. Primary workflow

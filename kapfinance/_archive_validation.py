@@ -2,7 +2,7 @@
 
 import argparse
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 import hashlib
 from itertools import islice
 import json
@@ -15,26 +15,14 @@ from uuid import uuid4
 
 from ._archive_evidence import StatementWitness, has_third_balance_header, statement_rows, verify_cells
 from ._archive_reconciliation import reconcile
-from ._balance_sheet import _LAYOUT as _GENERAL_BALANCE
-from ._banking_balance_sheet import _LAYOUT as _BANK_BALANCE
-from ._banking_cash_flow_statement import _LAYOUT as _BANK_CASH
-from ._banking_income_statement import _LAYOUT as _BANK_INCOME
-from ._banking_oci_statement import _LAYOUT as _BANK_OCI
-from ._banking_off_balance_sheet import _LAYOUT as _BANK_OFF_BALANCE
-from ._cash_flow_statement import _LAYOUT as _GENERAL_CASH
 from ._catalog import CatalogError
 from ._catalog_interpretations import SQLiteCatalog
 from ._equity_statement import parse_equity_statement
 from ._general_statement import GeneralStatement, LayoutIssue, _VerifiedStatementSource, parse_statement
-from ._income_statement import _LAYOUT as _GENERAL_INCOME
-from ._insurance_statement import (
-    _BALANCE_SHEET as _INSURANCE_BALANCE, _CASH_FLOW_STATEMENT as _INSURANCE_CASH,
-    _INCOME_STATEMENT as _INSURANCE_INCOME,
-)
+from ._statement_layouts import _LAYOUTS
 from .enumeration import (
-    EnumerationConfig, EnumerationInterpretation, EvidenceKind, IssueCode, Status, _ALTERNATE_BANK_ROLES,
-    _ARCHIVE_EQUITY_ROLES, _CELL_ARCHIVE_CONFIG, _FINANCE_ROLES, _PARTICIPATION_ROLES,
-    _HOLDING_VARIANTS, _REMEDIATION_CONFIG, _SPLIT_GENERAL_ROLES, enumerate_source,
+    EnumerationConfig, EnumerationInterpretation, EvidenceKind, IssueCode, Status,
+    _ARCHIVE_EQUITY_ROLES, _CELL_ARCHIVE_CONFIG, _REMEDIATION_CONFIG, enumerate_source,
 )
 from .metadata import MetadataConfig, PeriodKind, extract_metadata
 from .models import Scope
@@ -44,26 +32,6 @@ from .source import SourceDescriptor, ingest_bytes
 _MAX_LINE = 16384
 _MAX_MEMBER = EnumerationConfig().max_source_bytes
 _SHA256 = re.compile(r"[0-9a-f]{64}")
-_LAYOUTS = {layout.role: layout for layout in (
-    _GENERAL_BALANCE, _GENERAL_INCOME, _GENERAL_CASH, _BANK_BALANCE, _BANK_OFF_BALANCE,
-    _BANK_INCOME, _BANK_OCI, _BANK_CASH, _INSURANCE_BALANCE, _INSURANCE_INCOME, _INSURANCE_CASH,
-)}
-_BANK_LAYOUTS = (_BANK_BALANCE, _BANK_OFF_BALANCE, _BANK_INCOME, _BANK_OCI, _BANK_CASH)
-for _roles, _family_name in ((_PARTICIPATION_ROLES, "participation banking"),
-                             (_ALTERNATE_BANK_ROLES, "banking"), (_FINANCE_ROLES, "finance company")):
-    _LAYOUTS.update({role: replace(layout, role=role, family_name=_family_name)
-                     for role, layout in zip(_roles[:-1], _BANK_LAYOUTS)})
-_LAYOUTS[_SPLIT_GENERAL_ROLES[1]] = replace(_GENERAL_INCOME, role=_SPLIT_GENERAL_ROLES[1],
-                                           section_labels=("PROFIT (LOSS)",))
-_LAYOUTS[_SPLIT_GENERAL_ROLES[2]] = replace(_BANK_OCI, role=_SPLIT_GENERAL_ROLES[2],
-                                           family_name="general-company")
-_LAYOUTS["general_role_310002"] = replace(_GENERAL_INCOME, role="general_role_310002")
-_LAYOUTS["general_role_410000"] = replace(_LAYOUTS[_SPLIT_GENERAL_ROLES[2]], role="general_role_410000")
-_LAYOUTS["general_role_510011"] = replace(_GENERAL_CASH, role="general_role_510011")
-for _holding in _HOLDING_VARIANTS:
-    _LAYOUTS.update({role: replace(layout, role=role, family_name="holding company")
-                     for role, layout in zip(_holding, (_GENERAL_BALANCE, _GENERAL_INCOME,
-                                            _LAYOUTS[_SPLIT_GENERAL_ROLES[2]], _GENERAL_CASH))})
 
 
 def _recoverable_roles(interpretation: EnumerationInterpretation) -> bool:
