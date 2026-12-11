@@ -1,4 +1,4 @@
-"""Local, source-backed financial statements for one KAP report group."""
+"""Source-backed financial statements for one KAP company."""
 
 from collections import defaultdict
 from datetime import date
@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
-from typing import List, Optional, Sequence, Tuple, Union
+from typing import Iterator, List, Optional, Sequence, Tuple, Union
 
 import pandas as pd
 
@@ -47,6 +47,13 @@ def _date(value: _DateArg, name: str) -> Optional[date]:
     if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
         return date.fromisoformat(value)
     raise ValueError(f"{name} must be a date or YYYY-MM-DD")
+
+
+def _validate_period(period: Optional[str]) -> None:
+    if period is not None and (not isinstance(period, str)
+                               or re.fullmatch(r"[0-9]{4}-Q[1-4]", period) is None
+                               or period.startswith("0000")):
+        raise ValueError("period must be YYYY-Q1 through YYYY-Q4")
 
 
 def _nominal_period(filing: CatalogFiling) -> Tuple[Optional[int], Optional[int]]:
@@ -213,24 +220,49 @@ def _observations(
 
 
 class Company:
-    """Read admitted financial filings for a case-insensitive KAP report group.
+    """Read KAP financial filings with an automatic local cache.
 
-    Supply an existing catalog path or sequence of catalog paths, or set
-    KAPFINANCE_CATALOG to one catalog path. Catalogs are read on each query.
+    Supply existing catalogs to use Phase 4's read-only local queries.
     """
 
     def __init__(
         self, ticker: str, *, catalog: Optional[Union[_CatalogPath, Sequence[_CatalogPath]]] = None,
+        cache_path: Optional[_CatalogPath] = None, offline: bool = False,
     ) -> None:
         if not isinstance(ticker, str) or not ticker.strip():
             raise ValueError("ticker must be a nonempty string")
+        if type(offline) is not bool:
+            raise ValueError("offline must be a boolean")
         self.ticker = ticker.strip().upper()
+        if catalog is None and cache_path is None:
+            catalog = os.environ.get("KAPFINANCE_CATALOG") or None
+        self._cache = None
+        self._paths: Tuple[Path, ...] = ()
         if catalog is None:
-            catalog = os.environ.get("KAPFINANCE_CATALOG")
-        if not catalog:
-            raise DataUnavailableError("Pass catalog= or set KAPFINANCE_CATALOG to an existing catalog.")
-        paths = (catalog,) if isinstance(catalog, (str, Path)) else catalog
-        self._paths = tuple(dict.fromkeys(Path(path).resolve() for path in paths))
+            from ._kap_cache import KapCache, cache_path as default_cache_path
+            path = Path(cache_path).expanduser() if cache_path is not None else default_cache_path()
+            self._cache = KapCache(path.resolve(), self.ticker, offline)
+        else:
+            if not catalog:
+                raise DataUnavailableError("Pass at least one existing catalog path.")
+            if cache_path is not None:
+                raise ValueError("Use either catalog= or cache_path=")
+            paths = (catalog,) if isinstance(catalog, (str, Path)) else catalog
+            self._paths = tuple(dict.fromkeys(Path(path).resolve() for path in paths))
+
+    def refresh(self, *, period: Optional[str] = None) -> None:
+        """Recheck discovery and reacquire the chosen period from public KAP."""
+        _validate_period(period)
+        if self._cache is None or self._cache.offline:
+            raise DataUnavailableError("Refresh requires a Company configured for public KAP access")
+        self._cache.filings(period, None, refresh=True)
+
+    def _records(self, period: Optional[str], report_id: Optional[str]) -> Iterator[CatalogFiling]:
+        if self._cache is not None:
+            yield from self._cache.filings(period, report_id)
+            return
+        for path in self._paths:
+            yield from catalog_filings(path, self.ticker)
 
     def _filings(
         self, kind: str, period: Optional[str], scope: Optional[Scope], as_of: Optional[date],
@@ -239,13 +271,12 @@ class Company:
         """Apply evidence-backed filing filters before version selection or parsing."""
         versions = defaultdict(dict)
         try:
-            for path in self._paths:
-                for record in catalog_filings(path, self.ticker):
-                    metadata = record.metadata
-                    identity = metadata.report_metadata.report_ref.report_id
-                    if report_id is not None and identity != report_id:
-                        continue
-                    versions[identity].setdefault(metadata.interpretation_fingerprint, record)
+            for record in self._records(period, report_id):
+                metadata = record.metadata
+                identity = metadata.report_metadata.report_ref.report_id
+                if report_id is not None and identity != report_id:
+                    continue
+                versions[identity].setdefault(metadata.interpretation_fingerprint, record)
         except (CatalogError, OSError, sqlite3.Error) as exc:
             raise DataUnavailableError(f"Cannot read the local Company catalog: {exc}") from exc
 
@@ -281,9 +312,7 @@ class Company:
         start_day, end_day, cutoff = _date(start, "start"), _date(end, "end"), _date(as_of, "as_of")
         if start_day is not None and end_day is not None and start_day > end_day:
             raise ValueError("start must be on or before end")
-        if period is not None and (not isinstance(period, str) or
-                                   re.fullmatch(r"[0-9]{4}-Q[1-4]", period) is None or period.startswith("0000")):
-            raise ValueError("period must be YYYY-Q1 through YYYY-Q4")
+        _validate_period(period)
         if scope is not None:
             selected_scope = Scope(scope)
         else:
@@ -294,6 +323,10 @@ class Company:
             raise ValueError("report_id must be a nonempty string")
         if type(comparative) is not bool or type(standardized) is not bool:
             raise ValueError("comparative and standardized must be booleans")
+        if self._cache is not None and report_id is None and (cutoff is not None or filing != "latest"):
+            raise DataUnavailableError(
+                "KAP's public results cannot establish complete filing history or a publication cutoff. "
+                "Use a catalog covering the requested history or select a cached report_id.")
 
         candidates = self._filings(kind, period, selected_scope, cutoff, report_id)
         # Determine the chosen version within each scope, then apply observation dates.
@@ -326,7 +359,13 @@ class Company:
             raise DataUnavailableError(f"No {kind} observations for {self.ticker} match the query.")
         if len({row["scope"] for row in observations}) != 1:
             raise AmbiguousDataError("Matching observations span multiple consolidation scopes. Pass scope= explicitly.")
-        return pd.DataFrame(observations, dtype=object)
+        frame = pd.DataFrame(observations, dtype=object)
+        if self._cache is not None:
+            if report_id is not None:
+                frame.attrs["kap_coverage"] = "cached_report"
+            else:
+                frame.attrs["kap_coverage"] = "offline_snapshot" if self._cache.offline else "latest_public_listing"
+        return frame
 
     def balance_sheet(
         self, *, start: _DateArg = None, end: _DateArg = None, period: Optional[str] = None,
