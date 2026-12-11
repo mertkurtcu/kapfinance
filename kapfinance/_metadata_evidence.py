@@ -12,7 +12,7 @@ from lxml import etree
 
 from . import _html_boundary as lexical
 from . import metadata as m
-from .enumeration import _COMPARATIVE_BALANCE_ROLES, _REMEDIATION_ADAPTER, _qualified_roles
+from .enumeration import _COMPARATIVE_BALANCE_ROLES, _REMEDIATION_ADAPTER, _qualified_roles, _statement_regions
 
 DATE = r'[0-9]{2}\.[0-9]{2}\.[0-9]{4}'
 PERIOD = re.compile(rf'(Current Period|Previous Period)( 3 Months)? ({DATE})(?: - ({DATE}))?')
@@ -205,9 +205,11 @@ class Acquisition:
         headers = sorted((e for e in enumeration.evidence if e.kind.value=='STATEMENT_HEADER'),key=lambda e:e.start_byte)
         roles = sorted((e for e in enumeration.evidence if e.kind.value=='STATEMENT_ROLE'),key=lambda e:e.start_byte)
         pairs = []
-        if len(headers)!=len(roles) or len(direct)!=6+2*len(roles):
+        tables = _statement_regions(direct, enumeration.config)
+        self.statement_tables = tables[1::2]
+        if len(headers)!=len(roles) or len(tables)!=2*len(roles):
             raise m._Profile('Enumeration statement cardinality mismatch')
-        for i,(h,t,he,te) in enumerate(zip(direct[6::2],direct[7::2],headers,roles)):
+        for i,(h,t,he,te) in enumerate(zip(tables[::2],tables[1::2],headers,roles)):
             hs,ts=self.span(h),self.span(t)
             if ((hs.start_byte,hs.end_byte_exclusive)!=(he.start_byte,he.end_byte_exclusive) or
                 (ts.start_byte,ts.end_byte_exclusive)!=(te.start_byte,te.end_byte_exclusive) or 'tbl_'+te.literal not in self.classes(t)):

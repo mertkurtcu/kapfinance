@@ -25,6 +25,7 @@ from .source import IngestedSource
 _ARCHIVE_ADAPTER = "kap-excel-html-single-archive-v1"
 _CELL_ARCHIVE_ADAPTER = "kap-excel-html-single-archive-v2"
 _REMEDIATION_ADAPTER = "kap-excel-html-single-archive-v3"
+_WEB_EXPORT_ADAPTER = lexical._WEB_EXPORT_ADAPTER
 _ARCHIVE_ADAPTERS = (_ARCHIVE_ADAPTER, _CELL_ARCHIVE_ADAPTER, _REMEDIATION_ADAPTER)
 
 
@@ -43,7 +44,7 @@ class EnumerationConfig(_Record):
 
     def __post_init__(self):
         super().__post_init__()
-        _require(self.adapter_id in (type(self).adapter_id, *_ARCHIVE_ADAPTERS),
+        _require(self.adapter_id in (type(self).adapter_id, *_ARCHIVE_ADAPTERS, _WEB_EXPORT_ADAPTER),
                  "Unknown adapter")
         for name in ("detector_version", "parser_policy"):
             _require(getattr(self, name) == getattr(type(self), name), "Unknown policy")
@@ -145,6 +146,7 @@ _REMEDIATION_FAMILIES = {**dict.fromkeys(_GENERAL_VARIANTS, Family.GENERAL),
 _ARCHIVE_CONFIG = EnumerationConfig(adapter_id=_ARCHIVE_ADAPTER)
 _CELL_ARCHIVE_CONFIG = EnumerationConfig(adapter_id=_CELL_ARCHIVE_ADAPTER)
 _REMEDIATION_CONFIG = EnumerationConfig(adapter_id=_REMEDIATION_ADAPTER)
+_WEB_EXPORT_CONFIG = EnumerationConfig(adapter_id=_WEB_EXPORT_ADAPTER)
 _COMPARATIVE_BALANCE_ROLES = frozenset(("general_role_210015", "banks_role_210011", "finance_role_210014"))
 _LEGACY_QUALIFIED_ROLES = frozenset(FAMILIES[Family.BANKS][:2])
 _ARCHIVE_QUALIFIED_ROLES = _LEGACY_QUALIFIED_ROLES.union(
@@ -550,8 +552,31 @@ def _equity_header_continuation(rows, role: str) -> bool:
     return True
 
 
+def _statement_regions(direct, config):
+    """Return the physical statement tables, validating public-export wrappers."""
+    outer = direct[6:]
+    if config.adapter_id != _WEB_EXPORT_ADAPTER:
+        return outer
+    if not outer or len(outer) % 6:
+        _fail("AMBIGUOUS", "INCOMPLETE_STATEMENT_PAIR", "EXPORT_WRAPPERS")
+    tables = []
+    for index in range(0, len(outer), 6):
+        wrapper, before, after, divider, first, second = outer[index:index + 6]
+        if ([elem.tag for elem in outer[index:index + 6]] != ["div", "br", "br", "div", "br", "br"]
+                or wrapper.attrib or (wrapper.text or "").strip()
+                or [elem.tag for elem in wrapper] != ["table", "table"]
+                or any((elem.tail or "").strip() for elem in wrapper)
+                or any(elem.attrib or len(elem) for elem in (before, after, first, second))
+                or len(divider) or not re.fullmatch(r"-+", _content(divider))
+                or dict(divider.attrib) != {"style": "margin: 10px 0; text-align: center; font-weight: bold;"}):
+            _fail("AMBIGUOUS", "INCOMPLETE_STATEMENT_PAIR", "EXPORT_WRAPPER_SHAPE")
+        tables.extend(wrapper)
+    return tables
+
+
 def _structure(raw, lex, elems, indexes, config):
-    archive_profile = config.adapter_id in _ARCHIVE_ADAPTERS
+    web_export = config.adapter_id == _WEB_EXPORT_ADAPTER
+    archive_profile = config.adapter_id in _ARCHIVE_ADAPTERS or web_export
     role_pattern = (_REMEDIATION_ROLE if config.adapter_id == _REMEDIATION_ADAPTER
                     else _ARCHIVE_ROLE if archive_profile else _ROLE)
     root = elems[0]
@@ -559,8 +584,14 @@ def _structure(raw, lex, elems, indexes, config):
     if list(root) != [head, body] or head is None or body is None:
         _fail("AMBIGUOUS", "UNASSIGNED_REPORT_REGION", "ROOT_CHILDREN")
     meta = [x for x in head if isinstance(x.tag, str)]
+    if web_export:
+        if (len(head) != 6 or head[-1].tag != "style" or head[-1].attrib
+                or _content(head[-1]) != lexical._EXPORT_STYLE):
+            _fail("UNSUPPORTED", "UNSUPPORTED_TEMPLATE", "EXPORT_STYLE")
+        meta = meta[:-1]
     if ([x.tag for x in meta] != ["meta", "meta", "meta", "title"]
-            or len(lex.comments) != 1 or len(head) != 5 or not isinstance(head[-1], etree._Comment)
+            or len(lex.comments) != 1 or len(head) != (6 if web_export else 5)
+            or not isinstance(head[4], etree._Comment)
             or any(len(x) for x in meta) or meta[0].get("http-equiv", "").lower() != "content-type"
             or meta[0].get("content", "").lower().rstrip(";").strip() != "text/html"
             or meta[0].get("charset", "").lower() != "utf-8"
@@ -603,7 +634,7 @@ def _structure(raw, lex, elems, indexes, config):
         if text == "Financial Report" or any(text.startswith(label + ":") for label in _FIELDS):
             node = lex.nodes[indexes[elem]]
             _fail("AMBIGUOUS", "COMPETING_REPORT_ANCHOR", "EMBEDDED_REPORT_HEADER", span=(node.start,node.end))
-    outer = direct[6:]
+    outer = _statement_regions(direct, config)
     if not outer or len(outer) % 2 or any(x.tag != "table" for x in outer):
         _fail("AMBIGUOUS", "INCOMPLETE_STATEMENT_PAIR", "BODY_REGIONS")
     if len(outer) > config.max_outer_tables:

@@ -2,18 +2,21 @@
 
 ## Company API
 
-`Company` reads source-backed financial statements from an existing local
-Kapfinance catalog. Set `KAPFINANCE_CATALOG` to the catalog file.
+`Company` discovers public KAP financial reports and stores the original
+exports in a local SQLite cache.
 
 ```python
 import kapfinance as kf
 
 company = kf.Company("THYAO")
 balance = company.balance_sheet()
+income = company.income_statement()
+cash = company.cash_flow()
+equity = company.equity_statement()
 ```
 
 The [Company usage guide](docs/COMPANY_API.md) covers the four statement
-methods, reporting-period and filing filters, and account standardization.
+methods, cache location, refresh, offline access and account standardization.
 
 ## FinancialDataManager
 

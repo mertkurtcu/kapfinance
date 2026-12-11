@@ -1,6 +1,13 @@
 # Kapfinance — Project status
 
-**As of 11 December 2026** | Package version 1.1.10 | Phases 2 and 3 closed. Phase 4 final integration.
+**As of 11 December 2026** | Package version 1.1.10 | Phases 2–4 closed. Phase 5 started.
+
+## Phase 4 closure and Phase 5 start
+
+Phase 4 was formally accepted and merged at main HEAD
+`ac8975c76bd8459d20a0219152aa0365e6d1ea2d`. Phase 5 starts from that commit
+on `feature/phase-5-kap-acquisition` and adds low-volume public KAP acquisition
+and local SQLite caching to the [Company API](COMPANY_API.md).
 
 ## Phase 4 final integration
 
@@ -25,7 +32,7 @@ original observations in both account modes.
 
 On Windows CPython 3.14.0, all 1,298 source tests and all 1,298 tests against
 the offline-built, non-editable wheel passed. The wheel suite ran outside
-the checkout. Manual PR review is the next integration gate.
+the checkout.
 
 ## Phase 3 closure and Phase 4 start
 

@@ -396,7 +396,7 @@ def _statement_source(
     presentation = next((item for item in metadata.statements if item.role_raw == layout.role), None)
     if presentation is None:
         raise ValueError(f"Expected an enumerated {layout.family_name} {layout.name}")
-    table = next(element for element in acquisition.root.xpath("./body/table")
+    table = next(element for element in acquisition.statement_tables
                  if acquisition.span(element) == presentation.statement_span)
     return acquisition, presentation, tuple(table.xpath("./tbody/tr"))
 

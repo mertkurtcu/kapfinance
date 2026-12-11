@@ -31,6 +31,8 @@ _ATTR = re.compile(br"[ \t\r\n]+([A-Za-z_:][A-Za-z0-9_.:-]*)[ \t\r\n]*=[ \t\r\n]
 _WS = re.compile(br"[ \t\r\n]*")
 _ALLOWED = frozenset("html head meta title body h1 div table tbody tr td br a i span".split())
 _VOID = frozenset(("meta", "br"))
+_WEB_EXPORT_ADAPTER = "kap-public-excel-export-v1"
+_EXPORT_STYLE = "body { text-align: left; }"
 _ATTRS = frozenset("xmlns xmlns:v xmlns:o xmlns:x http-equiv content charset name class style align border cellspacing cellpadding aria-hidden title rowspan colspan parent first-col-span href column-id".split())
 _PARENTS = {
     "html": {None}, "head": {"html"}, "body": {"html"},
@@ -135,6 +137,7 @@ def _tag_end(raw, start, stop):
 
 def scan(raw, config, on_head=None):
     """Validate complete explicit tokens before native parser admission."""
+    web_export = config.adapter_id == _WEB_EXPORT_ADAPTER
     if b"\x00" in raw or b"\r" in raw.replace(b"\r\n", b""):
         reject("MALFORMED", "MALFORMED_MARKUP", "LEXICAL", "INVALID_CONTROL_OR_NEWLINE")
     nodes, stack, comments = [], [], []
@@ -204,7 +207,7 @@ def scan(raw, config, on_head=None):
                 on_head(nodes)
             i = p + 1
             continue
-        if tag not in _ALLOWED:
+        if tag not in _ALLOWED and not (web_export and tag == "style"):
             if tag in {"script", "iframe", "object", "embed", "form", "frameset", "link", "base", "img", "style", "input", "svg", "video", "audio"}:
                 reject("UNSUPPORTED", "EXTERNAL_RESOURCE_REFUSED", "LEXICAL", "ACTIVE_OR_EXTERNAL_TAG")
             reject("AMBIGUOUS", "UNASSIGNED_REPORT_REGION", "LEXICAL", "UNAPPROVED_TAG")
@@ -245,8 +248,14 @@ def scan(raw, config, on_head=None):
         if tag in ("html", "head", "body") and any(x.tag == tag for x in nodes[:5]):
             reject("AMBIGUOUS", "COMPETING_REPORT_ANCHOR", "LEXICAL", "COMPETING_ENVELOPE")
         parent_tag = nodes[stack[-1]].tag if stack else None
-        if parent_tag not in _PARENTS[tag]:
+        export_parent = web_export and (tag, parent_tag) in {
+            ("style", "head"), ("table", "div"), ("br", "body"),
+        }
+        if not export_parent and parent_tag not in _PARENTS[tag]:
             reject("AMBIGUOUS", "UNASSIGNED_REPORT_REGION", "LEXICAL", "UNAPPROVED_PARENT", (i, end))
+        if tag == "style" and (attrs or not raw.startswith(
+                (" " + _EXPORT_STYLE + " </style>").encode("ascii"), end)):
+            reject("UNSUPPORTED", "EXTERNAL_RESOURCE_REFUSED", "LEXICAL", "UNAPPROVED_STYLE")
         # Root/head/body cardinality is independently checked after scanning.
         if len(nodes) >= config.max_elements:
             limited("ELEMENTS")
