@@ -8,4 +8,4 @@ __all__ = [
     "UnsupportedStatementError", "FinancialDataManager",
 ]
 
-__version__ = "1.1.10"
+__version__ = "2.0.0"

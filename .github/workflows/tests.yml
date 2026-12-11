@@ -51,6 +51,6 @@ jobs:
       - name: Build wheel without dependency downloads
         run: '& $env:CI_PYTHON -m pip wheel --no-deps --no-build-isolation --no-index -w dist .'
       - name: Install wheel (not editable)
-        run: '& $env:CI_PYTHON -m pip install --no-deps --no-index --force-reinstall dist/kapfinance-1.1.10-py3-none-any.whl'
+        run: '& $env:CI_PYTHON -m pip install --no-deps --no-index --force-reinstall dist/kapfinance-2.0.0-py3-none-any.whl'
       - name: Test installed wheel outside checkout
         run: '& $env:CI_PYTHON scripts/verify_installed.py'

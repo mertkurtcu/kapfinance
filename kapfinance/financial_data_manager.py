@@ -30,7 +30,7 @@ class FinancialDataManager:
             df = tables[0]  # İlk tablo genelde scale bilgisini içerir.
 
             for i in range(len(df)):
-                row_text = " ".join(df.iloc[i].astype(str).values).lower()
+                row_text = " ".join(map(str, df.iloc[i].values)).lower()
 
                 if "sunum para birimi" in row_text:
                     # Örnek: "1.000 TL", "1000 TL", "1.000.000 TL"
@@ -102,7 +102,7 @@ class FinancialDataManager:
         scale = self._detect_scale_from_tables(tables)
 
         for df in tables:
-            combined_text = " ".join(df.astype(str).values.ravel()).lower()
+            combined_text = " ".join(map(str, df.values.ravel())).lower()
             if any(keyword.lower() in combined_text for keyword in keywords):
                 try:
                     desc_col = df.iloc[:, 1]

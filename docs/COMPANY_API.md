@@ -1,5 +1,8 @@
 # Company API
 
+Kapfinance 2.0.0 supports Python 3.9 and newer. Install it with
+`python -m pip install kapfinance==2.0.0`.
+
 `Company` acquires source-backed statements on the first query. It identifies
 the ticker in KAP's BIST directory, finds the company's financial disclosures
 and reads the English Excel export linked on each selected filing. All four
@@ -54,16 +57,20 @@ was not verified against that discovery. Exact cached versions remain
 available by ID. Automatic DataFrames set `frame.attrs["kap_coverage"]` to
 `"latest_public_listing"`, `"offline_snapshot"`, or `"cached_report"`.
 
-KAP provides free access to public disclosures. The package follows links on
+## KAP access conditions
+
+KAP provides free access to public disclosures. Kapfinance follows links on
 public pages for individual company lookups and spaces requests at least one
 second apart per process. HTTP requests use bounded socket timeouts, a response
 byte limit, and at most one retry for transient failures. Rate-limit responses
 and server-requested pauses cause subsequent calls to fail fast during the
 waiting period. MKK directs high-volume access to its REST data
 distribution service, which requires a Borsa İstanbul agreement, MKK IP
-authorization and an API key. The cache is for local use. Obtain applicable
-distribution rights before redistributing KAP data and keep financial exports
-and caches out of published artifacts. [KAP public access](https://www.kap.org.tr/tr/about/genel-bilgi)
+authorization and an API key. MKK's notice gives no numerical threshold for
+high-volume traffic. The per-process delay is a client safeguard. Keep
+financial exports and caches local. Permission to redistribute KAP data
+depends on the applicable distribution rights. The MIT license covers the
+Kapfinance software. [KAP public access](https://www.kap.org.tr/tr/about/genel-bilgi)
 [MKK REST service conditions](https://kap.org.tr/tr/api/about/content-file/8a019492945fbe080194b26d8bed4873)
 [Borsa İstanbul distribution products](https://www.borsaistanbul.com/en/data/data-dissemination/market-data-products)
 
@@ -109,15 +116,23 @@ All four methods accept the same keyword arguments.
 | `comparative` | Include comparative observations. By default only source headers marked current are returned. |
 | `standardized` | Add canonical IDs, labels, mapping statuses, candidate IDs and registry provenance. Original accounts stay in the `account` column. |
 
+## Values and standardization
+
 Each row represents one physical value cell. Amounts are exact `Decimal`
-values in the reported scale. Missing values, including blanks, have
-`amount=None`, with `value_status` distinguishing blanks from conflicting or
-unsupported value literals. Currency and scale are missing where the reporting
-basis is unknown. Cumulative and short intervals, banking qualifiers, and
-equity dimension paths retain separate rows. Use the statement role, period,
-dimensions, currency, scale and filing identity when comparing observations.
-General income statements that carry OCI in the same physical role retain
-those rows and their section labels.
+values in the reported scale. Blank cells and unresolved amounts have
+`amount=None`. Check `value_status` and `raw_amount` for blanks, conflicts and
+unsupported literals. A reported zero stays zero. Currency and scale stay
+missing where the reporting basis is unknown. Cumulative and short
+intervals, banking qualifiers, and equity dimensions retain separate rows.
+General income statements that include other comprehensive income in the
+same physical role retain those rows and their section labels.
+
+Registry 1.1.0 has 63 canonical accounts and 255 rules covering core accounts
+in supported general, holding, conventional and participation banking,
+insurance, and finance-company templates. Mappings are optional and partial.
+Check `mapping_status` before comparing mapped accounts. Rows with
+`unmapped`, `ambiguous`, or `conflicting` status retain their original labels
+and values. [Registry design](TAXONOMY_DESIGN.md)
 
 `document_sha256`, `capture_id`, `source_location`, `metadata_execution_id`
 and the byte spans trace a value to the original catalog source. Repeated
@@ -130,3 +145,9 @@ multiple scopes match. Use `filing="all"` to inspect same-day versions, then
 select a `report_id` if needed.
 `UnsupportedStatementError` covers incompatible exports, unsupported
 structures and failed source replay.
+
+`FinancialDataManager` remains available for legacy local file workflows. It
+retains its existing methods, pivoted return shape and numeric coercion
+behavior. Use `Company` for exact reported amounts and explicit missing
+values. In particular, the legacy parser can misread numeric-only columns
+after pandas converts their values to floats.

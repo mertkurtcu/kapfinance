@@ -17,7 +17,7 @@ ROLES = [
 
 def test_public_exports_and_signatures(tmp_path):
     assert "FinancialDataManager" in kapfinance.__all__
-    assert kapfinance.__version__ == "1.1.10"
+    assert kapfinance.__version__ == "2.0.0"
     assert str(inspect.signature(FinancialDataManager)) == "(folder_path: str)"
     manager = FinancialDataManager(str(tmp_path))
     assert str(inspect.signature(manager.list_available_tickers)) == "() -> list"
@@ -73,7 +73,7 @@ def test_missing_and_empty_directory(tmp_path):
 def test_synthetic_html_integration(tmp_path):
     # Original authored fixture, not a KAP report. Exercise actual lxml parsing.
     (tmp_path / "TEST_2024_01.xls").write_text(
-        '<html><table><tr><td>Sunum Para Birimi 1.000 TL</td></tr></table>'
+        '<html><table><tr><td>Sunum Para Birimi 1.000 TL</td><td></td></tr></table>'
         '<table><tr><td>Finansal Durum Tablosu (Bilanço)</td><td></td><td></td><td>DEĞER</td></tr>'
         '<tr><td>X</td><td>Synthetic account</td><td>X</td><td>1234</td></tr>'
         '</table></html>', encoding="utf-8")

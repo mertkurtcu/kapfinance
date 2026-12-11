@@ -1,87 +1,56 @@
 # Kapfinance
 
-## Company API
+Kapfinance reads public financial statements from Türkiye's Public Disclosure
+Platform (KAP) into pandas DataFrames. It keeps the original reports and source
+provenance in a local SQLite cache.
 
-`Company` discovers public KAP financial reports and stores the original
-English Excel exports in a local SQLite cache. Automatic queries cover the
-latest quarter listed by KAP. Use an existing local catalog for historical
-coverage and publication-date cutoffs.
+## Install
+
+Use Python 3.9 or newer.
+
+```sh
+python -m pip install kapfinance==2.0.0
+```
+
+## Read financial statements
 
 ```python
 import kapfinance as kf
 
 company = kf.Company("THYAO")
 balance = company.balance_sheet()
-income = company.income_statement()
+income = company.income_statement(standardized=True)
 cash = company.cash_flow()
 equity = company.equity_statement()
 ```
 
-The [Company usage guide](docs/COMPANY_API.md) covers the four statement
-methods, cache location, refresh, offline access and account standardization.
+Automatic acquisition reads the latest quarter in KAP's rolling public
+results and accepts up to four disclosures for that quarter. The cache
+rechecks discovery after 15 minutes. Use `company.refresh()` to recheck
+immediately and `offline=True` to read a saved snapshot. Set
+`KAPFINANCE_CACHE` or pass `cache_path=` to choose where reports are stored.
+Historical queries and publication cutoffs require an existing local
+catalog covering the requested history.
 
-## FinancialDataManager
+Amounts stay in the reported units. Missing and unresolved amounts stay
+missing. Optional account standardization keeps original labels and reports
+unmapped, ambiguous and conflicting matches.
 
-Kamuyu Aydınlatma Platformu’ndan (KAP) indirilen finansal tablo dosyalarını otomatik olarak tarayan, işleyen, ölçeklendiren ve pandas DataFrame formatında zaman serilerine dönüştüren bir Python paketidir.
+Use `FinancialDataManager` for previously downloaded KAP Excel files.
 
-Desteklenen rapor türleri:
+```python
+from kapfinance import FinancialDataManager
 
-Bilanço (Finansal Durum Tablosu)
+manager = FinancialDataManager("FinancialTables")  # Your local report folder
+tickers = manager.list_available_tickers()
+balance = manager.get_balance_sheet("THYAO")
+```
 
-Kar veya Zarar Tablosu
+KAP's public pages are used for low-volume individual lookups. MKK directs
+high-volume users to its authorized data service. Keep reports and caches
+local unless you have the applicable distribution rights. The MIT license
+covers the software.
 
-Kapsamlı Gelir Tablosu
-
-Nakit Akış Tablosu
-
-🚀 Kurulum
-
-PyPI üzerinden yükleyebilirsiniz:
-
-pip install kapfinance
-
-🔧 Hızlı Başlangıç
-
-import kapfinance as kf
-
-data_path = r"C:\Data\FinancialTables"
-
-kap = kf.FinancialDataManager(data_path)
-
-📂 Klasör Yapısı
-
-kapfinance, verdiğiniz dizin altında yer alan tüm alt klasörleri otomatik olarak tarar.
-Alt dizinlerin sayısı, isimlendirme şekli veya klasör derinliği önemli değildir.
-
-Örnek klasör yapısı:
-
-FinancialTables/
-    FinancialTables_2025/
-        FinancialTable_2025_1/
-            THYAO_1430405_2025_1.xls
-
-
-🧠 Kullanım Örnekleri
-
-📌 1) Mevcut Ticker’ları Listeleme
-
-kap.list_available_tickers()
-
-📌 2) Bilanço Çekme
-
-df = kap.get_balance_sheet("ASELS")
-
-
-📌 3) Gelir Tablosu Çekme
-
-df = kap.get_income_statement("THYAO")
-
-df = kap.get_comprehensive_income_statement("THYAO")
-
-📌 4) Belirli Dönem Aralığı
-
-df = kap.get_comprehensive_income_statement("THYAO", start="2020_01", end="2025_04")
-
-📌 5) Nakit Akış Tablosu
-
-df = kap.get_cash_flow("ASELS")
+[Company API and access conditions](https://github.com/mertkurtcu/kapfinance/blob/main/docs/COMPANY_API.md) ·
+[Changelog](https://github.com/mertkurtcu/kapfinance/blob/main/CHANGELOG.md) ·
+[MIT license](https://github.com/mertkurtcu/kapfinance/blob/main/LICENSE)
