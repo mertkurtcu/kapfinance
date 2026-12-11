@@ -114,9 +114,12 @@ All four methods accept the same keyword arguments.
 | `report_id` | Select one physical filing using its `report_id` from a previous result. Other filters still apply. |
 | `as_of` | End-of-day cutoff on the source publication calendar using a Python `date` or `"YYYY-MM-DD"`. Filings with unknown or later publication dates are excluded before version selection. Supply a local catalog for daily point-in-time queries. |
 | `comparative` | Include comparative observations. By default only source headers marked current are returned. |
-| `standardized` | Add canonical IDs, labels, mapping statuses, candidate IDs and registry provenance. Original accounts stay in the `account` column. |
+| `standardized` | Add canonical IDs, labels, mapping statuses, candidate IDs and registry provenance. |
 
 ## Values and standardization
+
+The `account` column shows filing labels as single-line text with whitespace
+collapsed. `account_span` locates the original label in the source bytes.
 
 Each row represents one physical value cell. Amounts are exact `Decimal`
 values in the reported scale. Blank cells and unresolved amounts have
@@ -131,7 +134,7 @@ Registry 1.1.0 has 63 canonical accounts and 255 rules covering core accounts
 in supported general, holding, conventional and participation banking,
 insurance, and finance-company templates. Mappings are optional and partial.
 Check `mapping_status` before comparing mapped accounts. Rows with
-`unmapped`, `ambiguous`, or `conflicting` status retain their original labels
+`unmapped`, `ambiguous`, or `conflicting` status retain their filing labels
 and values. [Registry design](TAXONOMY_DESIGN.md)
 
 `document_sha256`, `capture_id`, `source_location`, `metadata_execution_id`

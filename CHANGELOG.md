@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1
+
+- Display account labels on a single line in all four `Company` statement
+  DataFrames. The original label remains traceable through `account_span`.
+
 ## 2.0.0
 
 - Added `Company` methods for balance sheets, income statements, cash flow
