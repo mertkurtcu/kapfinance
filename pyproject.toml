@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kapfinance"
-version = "2.0.1"
+version = "2.1.0"
 description = "Source-backed KAP financial statements and local Excel report parsing for pandas."
 readme = "README.md"
 requires-python = ">=3.9"

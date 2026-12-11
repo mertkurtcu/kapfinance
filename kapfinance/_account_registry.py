@@ -491,4 +491,73 @@ _RELEASE_ACCOUNTS = tuple(
     for account in _ACCOUNTS
 )
 REGISTRY_V1_1 = AccountRegistry("1.1.0", _RELEASE_ACCOUNTS + _ADDED_ACCOUNTS, _RULES_V1 + _ADDED_RULES)
-REGISTRIES = MappingProxyType({registry.version: registry for registry in (REGISTRY_V1, REGISTRY_V1_1)})
+
+
+# Captions and locators verified against the original THYAO 2026-Q3 export.
+# Keep separate IDs for current/non-current rows and investing/financing flows.
+_GENERAL_CORE = (
+    (_GENERAL_BALANCE, _INSTANT, ("CURRENT ASSETS",), (
+        (6, "assets.current.financial_investments", "Financial Investments", "Kısa vadeli finansal yatırımlar"),
+        (43, "assets.current.prepayments", "Prepayments", "Kısa vadeli peşin ödenmiş giderler"),
+        (47, "assets.current.tax", "Current Tax Assets", "Cari dönem vergi varlıkları"),
+        (55, "assets.current.total", "Total current assets", "Toplam dönen varlıklar"),
+    )),
+    (_GENERAL_BALANCE, _INSTANT, ("NON-CURRENT ASSETS",), (
+        (57, "assets.noncurrent.financial_investments", "Financial Investments", "Uzun vadeli finansal yatırımlar"),
+        (91, "assets.equity_method_investments", "Investments accounted for using equity method",
+         "Özkaynak yöntemiyle değerlenen yatırımlar"),
+        (93, "assets.investment_property", "Investment property", "Yatırım amaçlı gayrimenkuller"),
+        (108, "assets.right_of_use", "Right of Use Assets", "Kullanım hakkı varlıkları"),
+        (118, "assets.other_intangibles", "Other intangible assets", "Diğer maddi olmayan duran varlıklar"),
+        (119, "assets.noncurrent.prepayments", "Prepayments", "Uzun vadeli peşin ödenmiş giderler"),
+        (122, "assets.deferred_tax", "Deferred Tax Asset", "Ertelenmiş vergi varlığı"),
+        (128, "assets.noncurrent.total", "Total non-current assets", "Toplam duran varlıklar"),
+    )),
+    (_GENERAL_BALANCE, _INSTANT, ("CURRENT LIABILITIES",), (
+        (143, "liabilities.current.portion_of_noncurrent_borrowings", "Current Portion of Non-current Borrowings",
+         "Uzun vadeli borçlanmaların kısa vadeli kısımları"),
+        (151, "liabilities.current.lease", "Lease Liabilities", "Kısa vadeli kiralama yükümlülükleri"),
+        (180, "liabilities.current.tax", "Current tax liabilities, current", "Dönem kârı vergi yükümlülüğü"),
+        (191, "liabilities.current.total", "Total current liabilities", "Toplam kısa vadeli yükümlülükler"),
+    )),
+    (_GENERAL_BALANCE, _INSTANT, ("NON-CURRENT LIABILITIES",), (
+        (201, "liabilities.noncurrent.lease", "Lease Liabilities", "Uzun vadeli kiralama yükümlülükleri"),
+        (237, "liabilities.deferred_tax", "Deferred Tax Liabilities", "Ertelenmiş vergi yükümlülüğü"),
+        (241, "liabilities.noncurrent.total", "Total non-current liabilities", "Toplam uzun vadeli yükümlülükler"),
+    )),
+    (_GENERAL_BALANCE, _INSTANT, ("EQUITY",), (
+        (244, "equity.owners", "Equity attributable to owners of parent", "Ana ortaklığa ait özkaynaklar"),
+        (245, "equity.issued_capital", "Issued capital", "Ödenmiş sermaye"),
+    )),
+    ("general_role_520003", _DURATION, (None,), (
+        (7, "cash_flow.adjustments.depreciation_amortization", "Adjustments for depreciation and amortisation expense",
+         "Amortisman ve itfa gideri düzeltmeleri"),
+        (65, "cash_flow.working_capital_change", "Changes in Working Capital", "İşletme sermayesindeki değişimler"),
+        (116, "cash_flow.operating.income_taxes", "Income taxes refund (paid)", "Vergi iadeleri (ödemeleri)"),
+        (131, "cash_flow.investing.ppe_disposals", "Proceeds from sales of property, plant and equipment",
+         "Maddi duran varlık satışlarından nakit girişleri"),
+        (134, "cash_flow.investing.ppe_purchases", "Purchase of property, plant and equipment",
+         "Maddi duran varlık alımlarından nakit çıkışları"),
+        (178, "cash_flow.financing.borrowing_proceeds", "Proceeds from borrowings",
+         "Borçlanmadan kaynaklanan nakit girişleri"),
+        (183, "cash_flow.financing.borrowing_repayments", "Repayments of borrowings",
+         "Borç ödemelerinden kaynaklanan nakit çıkışları"),
+        (190, "cash_flow.financing.lease_payments", "Payments of Lease Liabilities",
+         "Kiralama yükümlülüklerine ilişkin ödemeler"),
+        (194, "cash_flow.financing.dividends_paid", "Dividends Paid", "Ödenen temettüler"),
+        (205, "cash_flow.exchange_rate_effect", "Effect of exchange rate changes on cash and cash equivalents",
+         "Kur değişiminin nakit ve nakit benzerleri üzerindeki etkisi"),
+    )),
+)
+
+REGISTRY_V1_2 = AccountRegistry(
+    "1.2.0",
+    REGISTRY_V1_1.accounts + tuple(CanonicalAccount(account_id, en, tr)
+                                   for _, _, _, entries in _GENERAL_CORE for _, account_id, en, tr in entries),
+    REGISTRY_V1_1.rules + tuple(
+        rule for role, period, sections, entries in _GENERAL_CORE
+        for rule in _rules(_GENERAL, role, period, sections,
+                           tuple((token, account_id, (en,)) for token, account_id, en, _ in entries))
+    ),
+)
+REGISTRIES = MappingProxyType({registry.version: registry for registry in (REGISTRY_V1, REGISTRY_V1_1, REGISTRY_V1_2)})

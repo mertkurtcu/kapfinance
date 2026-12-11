@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from kapfinance._account_registry import REGISTRIES, REGISTRY_V1, REGISTRY_V1_1
+from kapfinance._account_registry import REGISTRIES, REGISTRY_V1, REGISTRY_V1_1, REGISTRY_V1_2
 from kapfinance._archive_validation import _LAYOUTS
 from kapfinance._general_statement import ValueStatus, parse_statement
 from kapfinance._insurance_statement import parse_insurance_income_statement
@@ -46,7 +46,7 @@ def test_bilingual_balance_labels_preserve_exact_source_context_and_maturity():
     original = parse_balance(raw)
     result = standardize_statement(original)
     cash, current, noncurrent, unknown = result.rows
-    assert REGISTRIES[result.registry_version] is REGISTRY_V1_1
+    assert REGISTRIES[result.registry_version] is REGISTRY_V1_2
     assert cash.original.label.raw_text == " Nakit ve Nakit Benzerleri "
     assert cash.mapping.account.label_en == "Cash and cash equivalents"
     assert cash.mapping.account.label_tr == "Nakit ve nakit benzerleri"
@@ -78,6 +78,25 @@ def test_locator_context_disagreement_and_duplicate_locator_are_conflicts():
     assert first.reason == last.reason == "locator_disagrees_with_label_or_context"
     assert all(m.status is MappingStatus.CONFLICTING and m.account is None for m in (first, last, *duplicates))
     assert all(m.reason == "duplicate_source_locator" for m in duplicates)
+
+
+def test_new_maturity_rules_require_layout_locator_and_section():
+    statement = parse_balance(balance_report(
+        role_heading(_BALANCE, 3, "CURRENT ASSETS"),
+        _balance_row(6, "Financial Investments", "9", ""),
+        _balance_row(8, "Financial Investments", "3", "4"),
+        role_heading(_BALANCE, 56, "NON-CURRENT ASSETS"),
+        _balance_row(57, "Financial Investments", "8", ""),
+        _balance_row(55, "Total current assets", "1", "2"),
+    ))
+    first, other, second, wrong_section = standardize_statement(statement).rows
+    assert first.mapping.account.account_id == "assets.current.financial_investments"
+    assert second.mapping.account.account_id == "assets.noncurrent.financial_investments"
+    assert other.mapping.status is MappingStatus.UNMAPPED
+    assert wrong_section.mapping.status is MappingStatus.CONFLICTING
+    assert wrong_section.mapping.account is None
+    assert first.original.values[1].reported_amount is None
+    assert standardize_statement(statement, registry=REGISTRY_V1_1).rows[0].mapping.account is None
 
 
 def test_registry_versions_and_ambiguous_candidates_are_order_independent():

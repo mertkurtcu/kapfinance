@@ -9,7 +9,7 @@ provenance in a local SQLite cache.
 Use Python 3.9 or newer.
 
 ```sh
-python -m pip install kapfinance==2.0.0
+python -m pip install kapfinance
 ```
 
 ## Read financial statements
@@ -29,12 +29,15 @@ results and accepts up to four disclosures for that quarter. The cache
 rechecks discovery after 15 minutes. Use `company.refresh()` to recheck
 immediately and `offline=True` to read a saved snapshot. Set
 `KAPFINANCE_CACHE` or pass `cache_path=` to choose where reports are stored.
-Historical queries and publication cutoffs require an existing local
-catalog covering the requested history.
+Historical queries and publication cutoffs require a local catalog covering
+the requested history. Incomplete quarter ranges raise `CoverageError` with
+the missing periods.
 
 Amounts stay in the reported units. Missing and unresolved amounts stay
 missing. Optional account standardization keeps original labels and reports
-unmapped, ambiguous and conflicting matches.
+unmapped, ambiguous and conflicting matches. Set `scope="consolidated"` on
+`Company` to reuse that selection, and request `presentation="simple"` for
+fewer DataFrame columns with a per-value source locator.
 
 Use `FinancialDataManager` for previously downloaded KAP Excel files.
 

@@ -22,7 +22,7 @@ def main() -> None:
             "assert root not in Path(kapfinance.__file__).resolve().parents; "
             "assert root not in Path(kapfinance.company.__file__).resolve().parents; "
             "assert root not in Path(kapfinance.models.__file__).resolve().parents; "
-            "assert kapfinance.__version__ == metadata.version('kapfinance') == '2.0.1'; "
+            "assert kapfinance.__version__ == metadata.version('kapfinance') == '2.1.0'; "
             "assert {'Company', 'FinancialDataManager'} <= set(kapfinance.__all__); "
             "print('Installed package:', kapfinance.__file__)"
         )

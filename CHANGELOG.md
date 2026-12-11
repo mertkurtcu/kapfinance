@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.0
+
+- Added explicit quarter coverage and `CoverageError` for incomplete date
+  ranges and unavailable filing periods. Existing local catalogs support
+  historical queries across multiple files.
+- Added verified parser-profile replay for the automatic cache. Replay uses
+  the original cached bytes and retains admitted identities and provenance.
+- Added an optional default consolidation scope and a simple DataFrame
+  presentation. The default DataFrame schema and exact amounts are unchanged.
+- Added 31 evidence-backed general balance-sheet and cash-flow mappings in
+  registry 1.2.0. Unmapped and conflicting source observations stay visible.
+- Preserved the legacy `FinancialDataManager` interface and MIT license.
+
 ## 2.0.1
 
 - Display account labels on a single line in all four `Company` statement

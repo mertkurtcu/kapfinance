@@ -16,7 +16,7 @@ from ._catalog import CatalogError, CatalogIntegrityError, SQLiteSourceCatalog
 from ._catalog_interpretations import SQLiteCatalog, _read_metadata_run, _read_uuid
 from ._company_catalog import CatalogFiling
 from ._statement_layouts import _COMPANY_ROLES
-from .company import AmbiguousDataError, DataUnavailableError, UnsupportedStatementError
+from .company import AmbiguousDataError, CoverageError, DataUnavailableError, UnsupportedStatementError, _coverage
 from .enumeration import Status, _WEB_EXPORT_CONFIG, enumerate_source
 from .metadata import extract_metadata
 from .models import Evidence, EvidenceKind, ReportMetadata, ResolutionStatus
@@ -88,7 +88,7 @@ class KapCache:
         return catalog
 
     def filings(self, period: str | None, report_id: str | None,
-                *, refresh: bool = False) -> list[CatalogFiling]:
+                *, requested: tuple[str, ...] = (), refresh: bool = False) -> list[CatalogFiling]:
         """Resolve the latest visible quarter or retrieve an explicitly cached report ID."""
         try:
             with _ACQUISITION:
@@ -101,10 +101,14 @@ class KapCache:
                     return self._records(catalog, [execution for execution, in ids])
                 search_url, checked, listing = self._discovery(catalog, refresh)
                 latest = max(entry.period for entry in listing)
-                if period is not None and period != latest:
-                    raise DataUnavailableError(
-                        f"The latest listed KAP quarter for {self.ticker} is {latest}. "
-                        f"Use a catalog covering {period} or select a cached report_id.")
+                requested = (period,) if period is not None else requested
+                if any(quarter != latest for quarter in requested):
+                    raise CoverageError(
+                        _coverage(requested, (latest,),
+                                  unsupported=tuple(quarter for quarter in requested if quarter < latest)),
+                        guidance=f"The latest listed KAP quarter for {self.ticker} is {latest}. "
+                                 "Use a catalog covering the requested periods or select a cached report_id.",
+                    )
                 selected = [entry for entry in listing if entry.period == latest]
                 if len(selected) > _MAX_PERIOD_FILINGS:
                     raise DataUnavailableError(
