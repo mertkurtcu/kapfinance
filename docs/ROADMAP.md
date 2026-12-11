@@ -19,11 +19,13 @@ Phase 2G and Phase 2 are closed after the merge of PR #7 at `e58fca2734d20a04f93
 Phase 3 is closed after the merge of PR #8 at `c0caf1108e5cc237827d4236987f14fce0b38788`. See the [Phase 3 closure record](PROJECT_STATUS.md#phase-3-closure-and-phase-4-start).
 
 Phase 4 is closed at accepted main HEAD `ac8975c76bd8459d20a0219152aa0365e6d1ea2d`.
-Phase 5 final integration covers low-volume acquisition of the latest
-listed quarter and local SQLite caching. Complete historical queries use
-existing local catalogs. The feature branch is for manual pull request
-review. [Phase 5 verification](PROJECT_STATUS.md#phase-5-final-integration)
-[Company API](COMPANY_API.md)
+Phase 5 was accepted and merged through PR #10 at
+`a23b240a6164d6bb5bbd6e1f64fdccd31e013351`. Phase 6 prepares the 2.0.0
+software release from that base. It covers package contents, clean wheel
+and sdist installation, final regression tests, and publication
+instructions. Tagging and publication require final management approval.
+[Phase 5 closure](PROJECT_STATUS.md#phase-5-closure-and-phase-6-start)
+[Company API](COMPANY_API.md) · [Release checklist](RELEASE.md)
 
 ## Historical accelerated Phase 2B plan
 

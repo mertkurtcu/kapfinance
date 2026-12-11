@@ -1,6 +1,27 @@
 # Kapfinance — Project status
 
-**As of 11 December 2026** | Package version 1.1.10 | Phases 2–4 closed. Phase 5 final integration verified and ready for manual PR review.
+**As of 11 December 2026** | Phases 2–5 closed | 2.0.0 candidate verified for manual PR review.
+
+## Phase 6 release verification
+
+On Windows CPython 3.14.0, all 1,316 source tests and all 1,316 tests
+against the installed wheel passed. Python 3.9 grammar validation passed
+for the package modules. Both distributions passed strict Twine checks,
+package member inspection, and dependency checks after installation.
+
+Both installed distributions reproduced the four README statement calls
+by replaying the accepted THYAO export and verified exact source bytes and
+offline equality. The clean sdist installation also verified legacy local
+file parsing on pandas 3.1.2. The release preserves the MIT license and
+runtime dependency declarations. The [release checklist](RELEASE.md)
+contains the artifact hashes and procedure for publication after approval.
+
+## Phase 5 closure and Phase 6 start
+
+Phase 5 was formally accepted and merged through PR #10 at main HEAD
+`a23b240a6164d6bb5bbd6e1f64fdccd31e013351`. Phase 6 starts from that commit
+on `feature/phase-6-release`. The [release checklist](RELEASE.md)
+records the version decision, release checks and publication procedure.
 
 ## Phase 5 final integration
 
