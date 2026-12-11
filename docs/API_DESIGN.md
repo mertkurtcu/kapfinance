@@ -1,7 +1,8 @@
 # Kapfinance — Public API design
 
-The [Company API reference](COMPANY_API.md) documents the implemented Phase 4
-interface. The design proposals below record earlier planning.
+The [Company API reference](COMPANY_API.md) documents the implemented
+interface, including Phase 5 acquisition and offline use. The proposals below
+record earlier planning.
 
 29 November 2026 | Proposal only; code examples are illustrative, not executable against v1.1.10. Preserve existing entry point while introducing a lossless canonical API.
 
@@ -92,6 +93,10 @@ Legacy shape is incompatible with multiple versions/scope/duplicate labels. Prop
 
 Result statuses distinguish no data, partial, unsupported and invalid; `strict=False` returns explicit partial diagnostics where feasible. No root logger configuration. Use English docstrings and type hints. Provide structured issue codes, locator and remediation; no hidden exception suppression.
 
-## 6. Future acquisition (not now)
+## 6. Earlier acquisition proposal
 
 A future `Client` could discover disclosures and fetch original report bytes into `Archive`, subject to KAP authorization, terms, rate limits and reliable endpoints. Separate acquisition from parser; offline parse remains independent. No new database or runtime dependency proposed now. API naming, return types and strict defaults are subject to approval and characterization testing before implementation.
+
+Phase 5 uses `Company` for low-volume public acquisition and stores the
+downloaded exports in an internal SQLite cache. The public catalog design
+remains a proposal.

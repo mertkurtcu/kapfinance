@@ -1,6 +1,34 @@
 # Kapfinance — Project status
 
-**As of 11 December 2026** | Package version 1.1.10 | Phases 2–4 closed. Phase 5 started.
+**As of 11 December 2026** | Package version 1.1.10 | Phases 2–4 closed. Phase 5 final integration verified and ready for manual PR review.
+
+## Phase 5 final integration
+
+`Company` acquires the English Excel exports for the latest quarter in
+KAP's rolling public results. It checks the reported discovery window and
+rejects results that omit previously visible filings for the latest quarter.
+The four-disclosure limit raises before report acquisition. Historical
+selection and publication cutoffs require adequate local catalog coverage.
+Exact cached versions remain addressable by report ID.
+
+The cache preserves source bytes, publication metadata and provenance.
+Refresh rechecks issuer identity and the listed exports. Offline queries
+identify the saved snapshot and require all of its selected exports to have
+been verified against that discovery. Public access is rate-limited and
+honors server-requested pauses.
+
+The live VAKFN 2026 Q3 filing returned 225 balance sheet, 172 income,
+44 cash flow and 289 equity observations. Offline replay reproduced all four
+DataFrames and the cached export matched its source digest. Replaying the
+previously captured THYAO 2026 Q3 export through final integration returned
+289, 284, 208 and 651 observations respectively. Synthetic acquisition and
+offline replay cover general companies, banks, insurers and finance
+companies. [VAKFN filing](https://www.kap.org.tr/en/Bildirim/1687608)
+[THYAO filing](https://www.kap.org.tr/en/Bildirim/1691983)
+
+On Windows CPython 3.14.0, all 1,316 source tests and all 1,316 tests
+against the offline-built, non-editable wheel passed. The installed suite ran
+outside the checkout and checked both public entry points.
 
 ## Phase 4 closure and Phase 5 start
 

@@ -255,12 +255,11 @@ class Company:
         _validate_period(period)
         if self._cache is None or self._cache.offline:
             raise DataUnavailableError("Refresh requires a Company configured for public KAP access")
-        self._cache.filings(period, None, None, refresh=True)
+        self._cache.filings(period, None, refresh=True)
 
-    def _records(self, period: Optional[str], as_of: Optional[date],
-                 report_id: Optional[str]) -> Iterator[CatalogFiling]:
+    def _records(self, period: Optional[str], report_id: Optional[str]) -> Iterator[CatalogFiling]:
         if self._cache is not None:
-            yield from self._cache.filings(period, as_of, report_id)
+            yield from self._cache.filings(period, report_id)
             return
         for path in self._paths:
             yield from catalog_filings(path, self.ticker)
@@ -272,7 +271,7 @@ class Company:
         """Apply evidence-backed filing filters before version selection or parsing."""
         versions = defaultdict(dict)
         try:
-            for record in self._records(period, as_of, report_id):
+            for record in self._records(period, report_id):
                 metadata = record.metadata
                 identity = metadata.report_metadata.report_ref.report_id
                 if report_id is not None and identity != report_id:
@@ -324,6 +323,10 @@ class Company:
             raise ValueError("report_id must be a nonempty string")
         if type(comparative) is not bool or type(standardized) is not bool:
             raise ValueError("comparative and standardized must be booleans")
+        if self._cache is not None and report_id is None and (cutoff is not None or filing != "latest"):
+            raise DataUnavailableError(
+                "KAP's public results cannot establish complete filing history or a publication cutoff. "
+                "Use a catalog covering the requested history or select a cached report_id.")
 
         candidates = self._filings(kind, period, selected_scope, cutoff, report_id)
         # Determine the chosen version within each scope, then apply observation dates.
@@ -356,7 +359,13 @@ class Company:
             raise DataUnavailableError(f"No {kind} observations for {self.ticker} match the query.")
         if len({row["scope"] for row in observations}) != 1:
             raise AmbiguousDataError("Matching observations span multiple consolidation scopes. Pass scope= explicitly.")
-        return pd.DataFrame(observations, dtype=object)
+        frame = pd.DataFrame(observations, dtype=object)
+        if self._cache is not None:
+            if report_id is not None:
+                frame.attrs["kap_coverage"] = "cached_report"
+            else:
+                frame.attrs["kap_coverage"] = "offline_snapshot" if self._cache.offline else "latest_public_listing"
+        return frame
 
     def balance_sheet(
         self, *, start: _DateArg = None, end: _DateArg = None, period: Optional[str] = None,

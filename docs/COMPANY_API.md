@@ -16,39 +16,56 @@ cash = company.cash_flow()
 equity = company.equity_statement()
 ```
 
-Automatic acquisition covers the latest nominal quarter shown in the company's
-public results by default. Use `period="2026-Q3"` to select a listed quarter.
-`as_of` filters the listings by publication date before choosing the quarter.
-Observation dates (`start` and `end`) filter the selected filings. This first
-release reads the visible results and accepts up to four financial disclosures
-per selected quarter. For broader historical queries, use a catalog covering
-the desired history. `report_id=` can reopen a specific report version already
-stored locally, including a version superseded by a later export.
+Automatic acquisition covers the latest nominal quarter shown in the
+company's rolling public results. Pass `period=` to require that exact
+quarter. Observation dates (`start` and `end`) filter the selected filings.
+If KAP lists more than four financial disclosures for the latest quarter,
+the call raises `DataUnavailableError` before downloading any subset.
+
+Use an existing catalog covering the requested history for older quarters,
+publication cutoffs (`as_of`), or `filing="first"` and `filing="all"`.
+The public results cannot establish that history. Pass `report_id=` to reopen
+an exact version already in the cache, including a version superseded by a
+later export. On a pinned report, a cutoff only checks the captured report's
+publication date.
 
 ```python
 company = kf.Company("THYAO", cache_path="~/.cache/kapfinance/kap.sqlite3")
-company.refresh(period="2026-Q3")
-income = company.income_statement(period="2026-Q3", standardized=True)
+company.refresh()
+income = company.income_statement(standardized=True)
 
 offline = kf.Company("THYAO", cache_path="~/.cache/kapfinance/kap.sqlite3", offline=True)
-income = offline.income_statement(period="2026-Q3", standardized=True)
+income = offline.income_statement(standardized=True)
 ```
 
 Set `KAPFINANCE_CACHE` to a SQLite file path, or use `cache_path=` per instance.
 The default is `kapfinance/kap.sqlite3` inside `LOCALAPPDATA` on Windows or
 `XDG_CACHE_HOME` elsewhere, with `~/.cache` as the fallback. Keep the cache
-outside Git. Online queries recheck KAP after 15 minutes. `refresh()` immediately
-rechecks discovery and reacquires the latest listed quarter or the supplied
-quarter. Network errors and incompatible exports raise a `CompanyError`
-subclass. Offline mode reads the saved discovery and available captures without
-checking their freshness.
+outside Git. Online queries recheck discovery after 15 minutes. `refresh()`
+rechecks the issuer, public listing and all exports in the latest listed
+quarter. A stale search window, omitted previously listed filings for the
+latest quarter, and failed or incompatible downloads surface as
+`CompanyError` subclasses. Online queries never fall back to expired data
+after a network error.
+
+`offline=True` opens the cache read-only and reads its last saved listing,
+even after the online freshness interval expires. It raises if a listed export
+was not verified against that discovery. Exact cached versions remain
+available by ID. Automatic DataFrames set `frame.attrs["kap_coverage"]` to
+`"latest_public_listing"`, `"offline_snapshot"`, or `"cached_report"`.
 
 KAP provides free access to public disclosures. The package follows links on
 public pages for individual company lookups and spaces requests at least one
-second apart per process. MKK directs high-volume access to its REST data
+second apart per process. HTTP requests use bounded socket timeouts, a response
+byte limit, and at most one retry for transient failures. Rate-limit responses
+and server-requested pauses cause subsequent calls to fail fast during the
+waiting period. MKK directs high-volume access to its REST data
 distribution service, which requires a Borsa İstanbul agreement, MKK IP
-authorization and an API key. [KAP public access](https://www.kap.org.tr/tr/about/genel-bilgi)
+authorization and an API key. The cache is for local use. Obtain applicable
+distribution rights before redistributing KAP data and keep financial exports
+and caches out of published artifacts. [KAP public access](https://www.kap.org.tr/tr/about/genel-bilgi)
 [MKK REST service conditions](https://kap.org.tr/tr/api/about/content-file/8a019492945fbe080194b26d8bed4873)
+[Borsa İstanbul distribution products](https://www.borsaistanbul.com/en/data/data-dissemination/market-data-products)
 
 ## Existing local catalogs
 
@@ -86,9 +103,9 @@ All four methods accept the same keyword arguments.
 | `period` | Exact source-backed nominal filing quarter, for example `"2026-Q2"`. |
 | `start`, `end` | Inclusive filters on each observation's actual `period_end`. Accept a Python `date` or `"YYYY-MM-DD"`. Within a relevant filing quarter, the range applies after version selection. |
 | `scope` | `"consolidated"`, `"unconsolidated"`, or `"unknown"`. Omit when the result has one scope. |
-| `filing` | `"latest"` (default) or `"first"` by publication date per nominal quarter and scope. `"all"` keeps distinct physical filings in local catalog mode and the current export of each listed disclosure in automatic mode. |
+| `filing` | `"latest"` (default) or `"first"` by publication date per nominal quarter and scope. `"all"` keeps distinct physical filings. Use a local catalog for `"first"` and `"all"`. |
 | `report_id` | Select one physical filing using its `report_id` from a previous result. Other filters still apply. |
-| `as_of` | End-of-day cutoff on the source publication calendar using a Python `date` or `"YYYY-MM-DD"`. Filings with unknown or later publication dates are excluded before version selection. Use the source publication date for daily point-in-time queries. Intraday cutoffs are unsupported. |
+| `as_of` | End-of-day cutoff on the source publication calendar using a Python `date` or `"YYYY-MM-DD"`. Filings with unknown or later publication dates are excluded before version selection. Supply a local catalog for daily point-in-time queries. |
 | `comparative` | Include comparative observations. By default only source headers marked current are returned. |
 | `standardized` | Add canonical IDs, labels, mapping statuses, candidate IDs and registry provenance. Original accounts stay in the `account` column. |
 
@@ -111,7 +128,5 @@ matching observations. `AmbiguousDataError` indicates competing scope,
 filing, snapshot or value-column candidates. Pass an explicit scope when
 multiple scopes match. Use `filing="all"` to inspect same-day versions, then
 select a `report_id` if needed.
-`as_of` also raises when the same KAP disclosure has multiple cached exports
-with an ambiguous publication history. Supply an explicit `report_id` to query
-those bytes. `UnsupportedStatementError` covers incompatible exports,
-unsupported structures and failed source replay.
+`UnsupportedStatementError` covers incompatible exports, unsupported
+structures and failed source replay.

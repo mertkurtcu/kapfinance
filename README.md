@@ -3,7 +3,9 @@
 ## Company API
 
 `Company` discovers public KAP financial reports and stores the original
-exports in a local SQLite cache.
+English Excel exports in a local SQLite cache. Automatic queries cover the
+latest quarter listed by KAP. Use an existing local catalog for historical
+coverage and publication-date cutoffs.
 
 ```python
 import kapfinance as kf

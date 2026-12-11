@@ -162,7 +162,7 @@ _ROLE_LIKE = re.compile(r"(?:tbl_|_role_)")
 
 
 def _role_family(roles: Tuple[str, ...], config: EnumerationConfig) -> Optional[Family]:
-    if config.adapter_id in (_CELL_ARCHIVE_ADAPTER, _REMEDIATION_ADAPTER) and roles == _FINANCE_ROLES:
+    if config.adapter_id in (_CELL_ARCHIVE_ADAPTER, _REMEDIATION_ADAPTER, _WEB_EXPORT_ADAPTER) and roles == _FINANCE_ROLES:
         return Family.FINANCE
     if config.adapter_id == _REMEDIATION_ADAPTER and roles in _REMEDIATION_FAMILIES:
         return _REMEDIATION_FAMILIES[roles]
@@ -173,7 +173,8 @@ def _role_family(roles: Tuple[str, ...], config: EnumerationConfig) -> Optional[
 
 def _qualified_roles(config: EnumerationConfig) -> frozenset:
     """Keep the historical metadata interpretation of earlier archive adapters."""
-    return (_ARCHIVE_QUALIFIED_ROLES if config.adapter_id in (_CELL_ARCHIVE_ADAPTER, _REMEDIATION_ADAPTER)
+    return (_ARCHIVE_QUALIFIED_ROLES if config.adapter_id in
+            (_CELL_ARCHIVE_ADAPTER, _REMEDIATION_ADAPTER, _WEB_EXPORT_ADAPTER)
             else _LEGACY_QUALIFIED_ROLES)
 
 

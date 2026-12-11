@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from http.client import HTTPException
 import re
 from threading import Lock
@@ -24,6 +25,7 @@ _TIMEOUT = 25
 _MAX_BYTES = 8_388_608
 _PACE = Lock()
 _NEXT_REQUEST = 0.0
+_BACKOFF_UNTIL = 0.0
 _PERIODS = {"3 Aylık": 1, "6 Aylık": 2, "9 Aylık": 3, "Yıllık": 4, "12 Aylık": 4}
 
 
@@ -38,9 +40,22 @@ class Response:
     filename: str | None = None
 
 
+def _retry_delay(value: str | None) -> float:
+    """Interpret HTTP Retry-After without waiting inside a user query."""
+    if value is not None:
+        if re.fullmatch(r"[0-9]{1,10}", value):
+            return float(value)
+        try:
+            deadline = parsedate_to_datetime(value)
+            return max(0.0, (deadline - datetime.now(timezone.utc)).total_seconds())
+        except (TypeError, ValueError, OverflowError):
+            pass
+    return 60.0
+
+
 def get(url: str) -> Response:
     """Read an unencoded KAP response within byte and time budgets."""
-    global _NEXT_REQUEST
+    global _NEXT_REQUEST, _BACKOFF_UNTIL
     if urlsplit(url).netloc != urlsplit(BASE).netloc or not url.startswith(BASE + "/"):
         raise DataUnavailableError("Expected a public HTTPS KAP URL")
     request = Request(url, headers={"User-Agent": "kapfinance (single-company financial reports)",
@@ -48,6 +63,8 @@ def get(url: str) -> Response:
     opener = build_opener(_NoRedirect())
     for attempt in range(2):
         with _PACE:
+            if monotonic() < _BACKOFF_UNTIL:
+                raise DataUnavailableError("KAP requested a pause. Retry after the server's waiting period.")
             sleep(max(0.0, _NEXT_REQUEST - monotonic()))
             _NEXT_REQUEST = monotonic() + 1.0
         try:
@@ -55,6 +72,12 @@ def get(url: str) -> Response:
             with opener.open(request, timeout=_TIMEOUT) as response:
                 if response.status != 200 or response.headers.get("Content-Encoding", "identity") != "identity":
                     raise DataUnavailableError(f"KAP returned an unexpected response for {url}")
+                lengths = response.headers.get_all("Content-Length", [])
+                if len(lengths) > 1 or (lengths and not re.fullmatch(r"[0-9]{1,12}", lengths[0])):
+                    raise HTTPException("invalid or conflicting Content-Length")
+                length = int(lengths[0]) if lengths else None
+                if length is not None and length > _MAX_BYTES:
+                    raise DataUnavailableError(f"KAP response exceeds the byte limit for {url}")
                 chunks = bytearray()
                 while monotonic() < deadline:
                     block = response.read1(65536)
@@ -65,13 +88,17 @@ def get(url: str) -> Response:
                         raise DataUnavailableError(f"KAP response exceeds the byte limit for {url}")
                 if monotonic() >= deadline:
                     raise TimeoutError("KAP response exceeded the read deadline")
-                length = response.headers.get("Content-Length")
-                if not chunks or (length is not None and length != str(len(chunks))):
+                if not chunks or (length is not None and length != len(chunks)):
                     raise HTTPException("empty or truncated response")
                 return Response(bytes(chunks), response.headers.get_filename())
         except HTTPError as exc:
             exc.close()
-            if attempt or exc.code not in (408, 500, 502, 503, 504) or exc.headers.get("Retry-After"):
+            retry_after = exc.headers.get("Retry-After")
+            if exc.code == 429 or retry_after is not None:
+                with _PACE:
+                    _BACKOFF_UNTIL = max(_BACKOFF_UNTIL, monotonic() + _retry_delay(retry_after))
+                raise DataUnavailableError(f"KAP returned HTTP {exc.code} for {url} and requested a pause") from exc
+            if attempt or exc.code not in (408, 500, 502, 503, 504):
                 raise DataUnavailableError(f"KAP returned HTTP {exc.code} for {url}") from exc
         except (URLError, OSError, HTTPException) as exc:
             if attempt:
@@ -139,10 +166,23 @@ class Disclosure:
         return f"{BASE}/en/Bildirim/{self.identifier}"
 
 
-def disclosures(raw: bytes, ticker: str) -> list[Disclosure]:
+def disclosures(raw: bytes, ticker: str, *, observed_at: datetime) -> list[Disclosure]:
     """Read financial-report IDs and publication minutes from visible results."""
+    document = _document(raw)
+    try:
+        window = []
+        for label in ("Başlangıç Tarihi", "Bitiş Tarihi"):
+            dates = document.xpath("//span[strong[starts-with(normalize-space(.), $label)]]", label=label)
+            if len(dates) != 1:
+                raise ValueError
+            window.append(datetime.strptime(_text(dates[0]).split()[-1], "%d-%m-%Y").date())
+        start, end = window
+    except (ValueError, IndexError) as exc:
+        raise DataUnavailableError("KAP results did not identify their publication date window") from exc
+    if start > end or abs(end - observed_at.date()) > timedelta(days=1):
+        raise DataUnavailableError("KAP returned a stale or invalid publication date window")
     found = {}
-    for row in _document(raw).xpath('//tr[starts-with(@id, "notification")]'):
+    for row in document.xpath('//tr[starts-with(@id, "notification")]'):
         if len(row) != 12 or any(cell.tag != "td" for cell in row):
             raise DataUnavailableError("KAP financial query returned an unfamiliar row layout")
         if (_text(row[5]) != "FR" or not re.fullmatch(r"Finansal Rapor(?: \([^()]+\))?", _text(row[6]))
@@ -153,7 +193,7 @@ def disclosures(raw: bytes, ticker: str) -> list[Disclosure]:
         year, period = _text(row[9]), _text(row[10])
         try:
             published = datetime.strptime(_text(row[2]), "%d.%m.%Y %H:%M")
-            if len(ids) != 1 or not re.fullmatch(r"[0-9]{4}", year):
+            if len(ids) != 1 or not re.fullmatch(r"[0-9]{4}", year) or not start <= published.date() <= end:
                 raise ValueError
             record = Disclosure(str(ids[0]), names, int(year), _PERIODS[period], published)
             if found.setdefault(record.identifier, record) != record:

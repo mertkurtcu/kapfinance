@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -35,6 +35,17 @@ def _matches(record: ReportMetadata, entry: public.Disclosure) -> bool:
             and (record.disclosure_type_raw or "").strip() == "FR"
             and (record.nominal_fiscal_year, record.nominal_fiscal_quarter) == (entry.year, entry.quarter)
             and " ".join((record.raw_issuer_name or "").split()) == entry.issuer)
+
+
+def _saved_listing(payload: str) -> list[public.Disclosure]:
+    try:
+        listing = [public.Disclosure(identifier, issuer, year, quarter, datetime.fromisoformat(published))
+                   for identifier, issuer, year, quarter, published in json.loads(payload)]
+        if not listing or len({entry.identifier for entry in listing}) != len(listing):
+            raise ValueError("Missing or repeated disclosure IDs")
+        return listing
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise CatalogIntegrityError("Invalid cached KAP discovery") from exc
 
 
 def cache_path() -> Path:
@@ -76,9 +87,9 @@ class KapCache:
             """)
         return catalog
 
-    def filings(self, period: str | None, as_of: date | None, report_id: str | None,
+    def filings(self, period: str | None, report_id: str | None,
                 *, refresh: bool = False) -> list[CatalogFiling]:
-        """Resolve a single listed period or retrieve an explicitly cached report ID."""
+        """Resolve the latest visible quarter or retrieve an explicitly cached report ID."""
         try:
             with _ACQUISITION:
                 catalog = self._open()
@@ -89,15 +100,17 @@ class KapCache:
                         """, (self.ticker, report_id)).fetchall()
                     return self._records(catalog, [execution for execution, in ids])
                 search_url, checked, listing = self._discovery(catalog, refresh)
-                entries = [entry for entry in listing
-                           if as_of is None or entry.published.date() <= as_of]
-                if period is None:
-                    period = max((entry.period for entry in entries), default=None)
-                selected = [entry for entry in entries if entry.period == period]
-                if not selected:
-                    raise DataUnavailableError(f"No listed KAP financial reports for {self.ticker} match the query")
+                latest = max(entry.period for entry in listing)
+                if period is not None and period != latest:
+                    raise DataUnavailableError(
+                        f"The latest listed KAP quarter for {self.ticker} is {latest}. "
+                        f"Use a catalog covering {period} or select a cached report_id.")
+                selected = [entry for entry in listing if entry.period == latest]
                 if len(selected) > _MAX_PERIOD_FILINGS:
-                    raise DataUnavailableError(f"Too many public KAP filings for {self.ticker} {period}")
+                    raise DataUnavailableError(
+                        f"KAP lists {len(selected)} financial disclosures for {self.ticker} {latest}. "
+                        f"Automatic acquisition is limited to {_MAX_PERIOD_FILINGS} per quarter. "
+                        "Use a catalog covering the quarter or select a cached report_id.")
                 ids = [self._execution(catalog, entry, search_url, checked, refresh) for entry in selected]
                 records = self._records(catalog, ids)
                 if len({item.metadata.report_metadata.report_ref.report_id for item in records}) != len(records):
@@ -106,15 +119,6 @@ class KapCache:
                     if not _matches(record.metadata.report_metadata, entry):
                         raise UnsupportedStatementError(
                             f"Cached KAP disclosure {entry.identifier} disagrees with discovery metadata")
-                    if as_of is not None:
-                        with catalog._transaction() as db:
-                            count, = db.execute("""
-                                SELECT count(*) FROM kap_filing_versions WHERE ticker = ? AND disclosure = ?
-                            """, (self.ticker, entry.identifier)).fetchone()
-                        if count > 1:
-                            raise AmbiguousDataError(
-                                f"KAP disclosure {entry.identifier} has multiple cached exports and ambiguous publication history. "
-                                "Select a cached report_id explicitly.")
                 return records
         except (CatalogError, OSError, sqlite3.Error) as exc:
             raise DataUnavailableError(f"Cannot use the local KAP cache at {self.path}: {exc}") from exc
@@ -124,25 +128,34 @@ class KapCache:
             saved = db.execute("SELECT search_url, checked, entries FROM kap_discovery WHERE ticker = ?",
                                (self.ticker,)).fetchone()
             if refresh:
-                db.execute("UPDATE kap_discovery SET checked = 0 WHERE ticker = ?", (self.ticker,))
-        if saved and (self.offline or (not refresh and 0 <= time() - saved[1] < _FRESH_SECONDS)):
+                # Keep the previous observation time for explicit offline replay.
+                db.execute("UPDATE kap_discovery SET checked = -abs(checked) WHERE ticker = ?", (self.ticker,))
+        if saved and (self.offline or (not refresh and 0 < saved[1] <= time() < saved[1] + _FRESH_SECONDS)):
             url, checked, payload = saved
-            try:
-                listing = [public.Disclosure(identifier, issuer, year, quarter, datetime.fromisoformat(published))
-                           for identifier, issuer, year, quarter, published in json.loads(payload)]
-            except (TypeError, ValueError) as exc:
-                raise CatalogIntegrityError("Invalid cached KAP discovery") from exc
-            return url, checked, listing
+            if checked == 0:
+                raise DataUnavailableError("The KAP cache has no verified discovery time. Select a cached report_id.")
+            return url, abs(checked), _saved_listing(payload)
         if self.offline:
             raise DataUnavailableError(f"No cached KAP discovery for {self.ticker}")
-        if saved:
+        if saved and abs(saved[1]) >= time():
+            raise DataUnavailableError("The KAP cache discovery time is ahead of the local clock")
+        if saved and not refresh:
             search_url = saved[0]
         else:
             directory = public.get(public.DIRECTORY)
             profile_url = public.issuer_page(directory.body, self.ticker)
             search_url = public.financial_search(public.get(profile_url).body)
         checked = time()
-        listing = public.disclosures(public.get(search_url).body, self.ticker)
+        listing = public.disclosures(public.get(search_url).body, self.ticker,
+                                      observed_at=datetime.fromtimestamp(checked, timezone.utc))
+        if saved:
+            previous = _saved_listing(saved[2])
+            latest = max(entry.period for entry in listing)
+            current = {entry.identifier: entry.period for entry in listing}
+            if any(entry.period >= latest and current.get(entry.identifier) != entry.period for entry in previous):
+                raise DataUnavailableError(
+                    "KAP public results omit previously listed disclosures for the latest quarter. "
+                    "Use a catalog covering the quarter or select a cached report_id.")
         payload = json.dumps([(entry.identifier, entry.issuer, entry.year, entry.quarter, entry.published.isoformat())
                               for entry in listing])
         with catalog._transaction(write=True) as db:
@@ -161,10 +174,12 @@ class KapCache:
                 SELECT execution_id, checked FROM kap_filing_versions
                 WHERE ticker = ? AND disclosure = ? ORDER BY checked DESC, report_id LIMIT 1
             """, (self.ticker, entry.identifier)).fetchone()
-        if saved and (self.offline or (not refresh and discovery_checked <= saved[1] <= time())):
+        if saved and not refresh and discovery_checked <= saved[1] <= time():
             return saved[0]
         if self.offline:
-            raise DataUnavailableError(f"KAP disclosure {entry.identifier} has no cached source")
+            raise DataUnavailableError(
+                f"KAP disclosure {entry.identifier} has no cached source verified against the saved discovery. "
+                "Select a cached report_id to replay an earlier capture.")
         checked = time()
         url = public.excel_export(public.get(entry.url).body, entry)
         response = public.get(url)
