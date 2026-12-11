@@ -54,20 +54,25 @@ def _nominal_period(filing: CatalogFiling) -> Tuple[Optional[int], Optional[int]
     return report.nominal_fiscal_year, report.nominal_fiscal_quarter
 
 
-def _choose_filings(candidates: List[_FilingSelection], filing: str) -> List[_FilingSelection]:
+def _choose_filings(
+    candidates: List[_FilingSelection], filing: str, start: Optional[date], end: Optional[date],
+    comparative: bool,
+) -> List[_FilingSelection]:
     if filing == "all" or len(candidates) <= 1:
         return candidates
 
     grouped = defaultdict(list)
     for candidate in candidates:
-        period = _nominal_period(candidate[0])
-        if None in period:
-            raise AmbiguousDataError("Unresolved nominal filing period. Select filing='all' or a report_id.")
-        grouped[period].append(candidate)
+        grouped[_nominal_period(candidate[0])].append(candidate)
 
     selected = []
     choose = max if filing == "latest" else min
-    for period, group in sorted(grouped.items()):
+    for period, group in grouped.items():
+        # Exclude whole groups only. A range cannot promote an older version.
+        if not any(_can_match(presentation, start, end, comparative) for _, presentation in group):
+            continue
+        if None in period:
+            raise AmbiguousDataError("Unresolved nominal filing period. Select filing='all' or a report_id.")
         if len(group) == 1:
             selected.extend(group)
             continue
@@ -295,7 +300,7 @@ class Company:
         selected = []
         for group_scope in Scope:
             group = [item for item in candidates if item[1].scope is group_scope]
-            selected.extend(_choose_filings(group, filing))
+            selected.extend(_choose_filings(group, filing, start_day, end_day, comparative))
         observations = []
         for record, presentation in selected:
             if not _can_match(presentation, start_day, end_day, comparative):

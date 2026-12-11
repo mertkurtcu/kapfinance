@@ -16,7 +16,13 @@ Phase 2F is complete and merged through PR #6 at accepted `main` HEAD `74c42f91d
 
 Phase 2G and Phase 2 are closed after the merge of PR #7 at `e58fca2734d20a04f9363611c6304729b1b19d1c`. See the [Phase 2 closure record](PROJECT_STATUS.md#phase-2-closure).
 
-Phase 3 is closed after the merge of PR #8 at `c0caf1108e5cc237827d4236987f14fce0b38788`. Phase 4 introduces the [Company API](COMPANY_API.md) over existing local catalogs. See the [Phase 3 closure record](PROJECT_STATUS.md#phase-3-closure-and-phase-4-start).
+Phase 3 is closed after the merge of PR #8 at `c0caf1108e5cc237827d4236987f14fce0b38788`. See the [Phase 3 closure record](PROJECT_STATUS.md#phase-3-closure-and-phase-4-start).
+
+Phase 4 final integration is on `feature/phase-4-public-api` for manual
+PR review. The [Company API](COMPANY_API.md) reads existing local catalogs
+and supports filing versions, calendar-date cutoffs, consolidation and
+optional standardization. The complete source and installed-wheel suites
+passed. See the [Phase 4 integration record](PROJECT_STATUS.md#phase-4-final-integration).
 
 ## Historical accelerated Phase 2B plan
 

@@ -1,10 +1,19 @@
-📊 kapfinance — FinancialDataManager
+# Kapfinance
 
 ## Company API
 
 `Company` reads source-backed financial statements from an existing local
-Kapfinance catalog. See the [Company usage guide](docs/COMPANY_API.md) for
-catalog configuration and reporting-period, consolidation and filing filters.
+Kapfinance catalog. Set `KAPFINANCE_CATALOG` to the catalog file.
+
+```python
+import kapfinance as kf
+
+company = kf.Company("THYAO")
+balance = company.balance_sheet()
+```
+
+The [Company usage guide](docs/COMPANY_API.md) covers the four statement
+methods, reporting-period and filing filters, and account standardization.
 
 ## FinancialDataManager
 

@@ -122,6 +122,36 @@ def test_missing_publication_and_same_day_filings_require_explicit_selection(tmp
         company.balance_sheet(as_of="2026-02-06")
 
 
+def test_date_range_ignores_unrelated_filing_ties(tmp_path):
+    path = tmp_path / "catalog.sqlite"
+    catalog = SQLiteCatalog(path)
+    selected, _, _ = admit(catalog, balance())
+    for number, cash in ((45, "11"), (46, "12")):
+        raw = balance(cash=cash, publication="01.11.2025").replace(
+            b"Current Period 31.12.2025", b"Current Period 30.09.2025", 1,
+        ).replace(b"<div>Period:4</div>", b"<div>Period:3</div>")
+        admit(catalog, raw, name=f"TEST_{number}_2025_3.xls")
+    company = kf.Company("TEST", catalog=path)
+    with pytest.raises(kf.AmbiguousDataError, match="share publication date"):
+        company.balance_sheet()
+    assert set(company.balance_sheet(start="2025-12-01").report_id) == {selected}
+
+
+def test_date_range_does_not_fall_back_to_a_superseded_filing(tmp_path):
+    path = tmp_path / "catalog.sqlite"
+    catalog = SQLiteCatalog(path)
+    first, _, _ = admit(catalog, balance())
+    revised = balance(publication="10.02.2026").replace(
+        b"Current Period 31.12.2025", b"Current Period 30.12.2025", 1,
+    )
+    admit(catalog, revised, name="TEST_0043_2025_4.xls")
+    company = kf.Company("TEST", catalog=path)
+
+    with pytest.raises(kf.DataUnavailableError):
+        company.balance_sheet(start="2025-12-31")
+    assert set(company.balance_sheet(start="2025-12-31", as_of="2026-02-06").report_id) == {first}
+
+
 def test_scope_selection_and_unknown_units(tmp_path):
     path = tmp_path / "catalog.sqlite"
     catalog = SQLiteCatalog(path)
@@ -199,6 +229,17 @@ def test_conflicting_accounts_remain_separate_and_unassigned(tmp_path):
     assert frame.row_ordinal.nunique() == 2
     assert frame.account_id.tolist() == [None, None]
     assert frame.mapping_status.tolist() == ["conflicting", "conflicting"]
+
+
+def test_competing_value_columns_raise_in_both_account_modes(tmp_path):
+    path = tmp_path / "catalog.sqlite"
+    raw = balance_report(_balance_row(4, "Cash", "1", "2"),
+                         contexts=["Current Period 31.12.2025"] * 2)
+    admit(SQLiteCatalog(path), raw)
+    company = kf.Company("TEST", catalog=path)
+    for standardized in (False, True):
+        with pytest.raises(kf.AmbiguousDataError, match="Competing value columns"):
+            company.balance_sheet(standardized=standardized)
 
 
 def test_competing_interpretations_do_not_choose_an_arbitrary_snapshot(tmp_path):
