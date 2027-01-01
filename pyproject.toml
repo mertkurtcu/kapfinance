@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kapfinance"
-version = "2.2.0"
-description = "Source-backed KAP financial statements and local Excel report parsing for pandas."
+version = "2.3.0"
+description = "Query KAP financial statements, inspect individual reports and manage local SQLite catalogs with pandas."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
@@ -36,6 +36,8 @@ dependencies = [
 Homepage = "https://github.com/mertkurtcu/kapfinance"
 Source = "https://github.com/mertkurtcu/kapfinance"
 Documentation = "https://github.com/mertkurtcu/kapfinance/blob/main/docs/COMPANY_API.md"
+"Report API" = "https://github.com/mertkurtcu/kapfinance/blob/main/docs/REPORT_API.md"
+"Catalog API" = "https://github.com/mertkurtcu/kapfinance/blob/main/docs/CATALOG_API.md"
 Issues = "https://github.com/mertkurtcu/kapfinance/issues"
 Changelog = "https://github.com/mertkurtcu/kapfinance/blob/main/CHANGELOG.md"
 

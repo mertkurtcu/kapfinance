@@ -1,96 +1,121 @@
-# Kapfinance 2.2.0 release checklist
+# Kapfinance 2.3.0 release checklist
 
-**Local candidate for review.** Built from the working tree on
-`feature/v2.2.0-local-archive` based on `6d56f81`. The base commit alone
-does not contain the candidate changes. The release commit, remote CI
-matrix, tag and publication are pending.
+**Local candidate for review.** Prepared from the working tree on
+`feature/v2.3.0-company-report-catalog` based on `ec388cc`. The release
+commit and remote CI results are pending. The files listed below have
+no tag or publication associated with this review.
 
 ## Scope and compatibility
 
-See the [2.2.0 release notes](../CHANGELOG.md#220), the
-[Company guide](COMPANY_API.md) and the [implementation summary](V2_2_0.md).
-The candidate supports local archives, selected older KAP layouts,
-report discovery, grouped queries, income interval selection, a wide
-presentation and indexed SQLite queries.
+See the [2.3.0 release notes](../CHANGELOG.md#230), the
+[implementation and compatibility baseline](V2_3_0.md) and the
+[README examples](../README.md).
 
-- Existing callers keep the default long DataFrame and legacy
-  `FinancialDataManager` behavior. Python 3.9 or newer is required.
-  Runtime dependencies remain pandas >=1.5, NumPy >=1.23 and lxml >=4.9.
-- Explicit catalogs and offline caches stay read-only. Writable catalog
-  initialization adds indexes while retaining schema version 3.
-- Directory reads depend on the original extracted reports. An incomplete
-  archive cannot establish a complete filing history. Three-month
-  observations require an explicit source column.
-- The MIT license covers the software. Keep reports, credentials and
-  private caches outside the distributions. See the
+- [Company](COMPANY_API.md) adds single-report selection, nominal periods,
+  coverage and catalog objects. Existing statement calls retain their defaults.
+- [Report](REPORT_API.md) holds one verified filing, including its original
+  bytes and provenance. Use a publication cutoff when selecting historical
+  filings. An exact ID alone does not establish availability on an earlier day.
+- [Catalog](CATALOG_API.md) adds local imports, integrity checks and backups.
+  Opening a catalog defaults to read-only. Schema v3 remains readable without
+  migration or index installation. Old readers may omit archive groups with
+  mixed-case XLS extensions. Explicit catalogs require the recorded parser
+  profile for statement replay.
+- Python 3.9+, pandas >=1.5, NumPy >=1.23, lxml >=4.9 and the legacy
+  `FinancialDataManager` interface remain supported. The MIT license covers
+  the software. Keep original filings, databases, private exports and
+  credentials outside Git and published artifacts. See the
   [KAP access conditions](COMPANY_API.md#kap-access-conditions).
 
 ## Candidate artifacts
 
-These hashes identify the exact files under `dist/2.2.0/` that were reviewed
-locally. A rebuild can change archive timestamps and hashes.
+The wheel was built from the source distribution. These digests identify
+the exact files in `dist/2.3.0/` and its ASCII `SHA256SUMS` manifest.
+Rebuilds can produce different archive timestamps and hashes.
 
-| Artifact | SHA-256 |
-| --- | --- |
-| `kapfinance-2.2.0-py3-none-any.whl` | `edb84be848f2d52c7f48ac6dba91471fa48ee8d1186d94a7d964f23ea983f386` |
-| `kapfinance-2.2.0.tar.gz` | `38980d3d6b937bf33729202a2d85442adad2ae8a90c13ef111010cc840ae1e08` |
+| Artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `kapfinance-2.3.0-py3-none-any.whl` | 179,852 | `61331074023a7ac2a5c93a89185dcd90307b0a45d6da73b059f230f1cdf46003` |
+| `kapfinance-2.3.0.tar.gz` | 285,878 | `4c97fecea5eb76466ab92cc008a312159c9b5e89ba9e8bc347bcfa3e61354a2c` |
 
 ## Local verification
 
 Windows 11 x64, CPython 3.14.0, SQLite 3.50.4, pandas 2.3.3,
-NumPy 2.3.5 and lxml 6.1.1. The build used setuptools 82.0.1,
-wheel 0.45.1, Build 1.6.1 and Twine 6.2.0.
+NumPy 2.3.5, lxml 6.1.1 and pytest 9.0.2. The build used setuptools
+82.0.1, wheel 0.45.1 and Build 1.6.1. Twine 6.2.0 ran separately.
 
 | Check | Result |
 | --- | --- |
-| Source suite | 1,442 passed in 290.16 s |
-| Installed wheel suite outside the checkout | 1,442 passed in 300.07 s |
-| Installed sdist suite outside the checkout | 1,442 passed in 286.77 s |
-| Dependency consistency | Passed for the source, build and both installation environments |
+| Source suite | 1,691 passed in 603.28 s |
+| Installed wheel suite outside the checkout | 1,691 passed in 718.99 s |
+| Installed sdist suite outside the checkout | 1,691 passed in 680.33 s |
+| Dependency consistency | Source, build and both fresh installation environments passed |
 | Twine strict checks | Passed for both distributions |
-| Distribution contents | 45 wheel files and 94 sdist files, including 40 package modules and 42 synthetic test files in the sdist |
-| Integrity | Package modules, source inputs and license matched the checkout. All wheel RECORD sizes and digests verified. |
+| Distribution contents | 52 wheel files and 108 sdist files. Both carry 47 modules. The sdist includes 49 synthetic test and support files. |
+| Integrity | Exact source inputs, license, metadata, README, dependency declarations and all wheel RECORD hashes and sizes verified. |
 
-The test environments used local dependency wheels with public package
-indexes disabled. Each installation used its own virtual environment.
-The wheel was built from the audited source archive in a short temporary
-directory on Windows. The clean sdist installation independently built
-the package from that same archive.
+Local installation checks used separate virtual environments, cached
+dependency wheels and disabled package indexes. The source distribution
+was installed directly from the verified tarball in a fresh environment.
+The installed-package verifier checks the module locations and version
+against the distribution metadata and exercises the public entry points.
+Tests use synthetic data and block network access.
 
-Python 3.9 grammar checks passed on the package, tests and verification
-scripts. Runtime testing in this review used CPython 3.14.0 only.
-The audit also rejected temporary wheel copies with an unexpected file,
-changed module bytes or an invalid RECORD digest.
+The 2.3.0 wheel imported a synthetic filing and created a verified backup.
+The 2.2.0 wheel opened that backup. All 31 compared DataFrames matched,
+including their attributes and exact reported amounts. Both catalogs
+remained byte-identical to their respective pre-query copies.
+
+Nine examples from the README and API guides ran against synthetic data.
+All 77 relative links across the release checklist, API guides and version
+notes resolved locally.
+
+Python 3.9 grammar checks passed for the package, tests and verification
+scripts. Only CPython 3.14.0 ran locally. The archive verifier rejected
+six temporary negative cases covering unexpected members, changed or
+missing modules, a damaged RECORD hash and an unsafe source archive path.
 
 ## Reproduce the checks
 
-Use a clean checkout of the proposed release commit, a fresh development
-environment outside the checkout and an empty output directory. Use short
-temporary and virtual environment paths on Windows. Run from the project
-root. Build creates the sdist first and builds the wheel from its contents.
+Use a clean checkout of the proposed commit and an empty output directory.
+On Windows, use short paths without braces for build and installation
+environments and temporary files. Set `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`
+for source tests. Use a fresh development environment and separate build
+and Twine environments. Run from the project root.
 
 ```sh
 python -m pip install -r requirements-dev.txt
-python -m pip install build twine
 python -m pip check
-python -m pytest -q -p no:cacheprovider
-python -m build --no-isolation --outdir dist/2.2.0
-python -m twine check --strict dist/2.2.0/kapfinance-2.2.0.tar.gz dist/2.2.0/kapfinance-2.2.0-py3-none-any.whl
-python scripts/verify_distributions.py 2.2.0
+python -B -m pytest -q -p no:cacheprovider
 ```
 
-Disable pytest plugin autoloading with `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`
-before the source tests. The [archive audit](../scripts/verify_distributions.py)
-checks member names, exact source bytes, metadata, dependencies, the MIT
-license and the wheel RECORD. Inspect the release inputs for private data
-and save the two verified digest lines as ASCII `SHA256SUMS` beside the
-distributions. Keep generated files outside Git.
+Build the sdist first and the wheel from its contents. These tool versions
+reproduce the local Python 3.14 build configuration.
+
+```sh
+python -m pip install setuptools==82.0.1 wheel==0.45.1 build==1.6.1
+python -m pip check
+python -m build --no-isolation --outdir dist/2.3.0
+python scripts/verify_distributions.py 2.3.0
+```
+
+In the Twine environment, check both files.
+
+```sh
+python -m pip install twine==6.2.0
+python -m twine check --strict dist/2.3.0/kapfinance-2.3.0.tar.gz dist/2.3.0/kapfinance-2.3.0-py3-none-any.whl
+```
+
+The [distribution verifier](../scripts/verify_distributions.py) checks the
+member lists and exact inputs. Review those inputs for private information.
+After a successful check save the two digest lines as ASCII `SHA256SUMS`
+beside the distributions. Keep generated artifacts outside Git.
 
 Run the following in a fresh external environment for the wheel.
 
 ```sh
 python -m pip install -r requirements-dev.txt
-python -m pip install --no-index --no-deps dist/2.2.0/kapfinance-2.2.0-py3-none-any.whl
+python -m pip install --no-index --no-deps dist/2.3.0/kapfinance-2.3.0-py3-none-any.whl
 python -m pip check
 python scripts/verify_installed.py
 ```
@@ -99,7 +124,7 @@ Repeat in another fresh environment for the source distribution.
 
 ```sh
 python -m pip install -r requirements-dev.txt
-python -m pip install --no-index --no-deps --no-build-isolation dist/2.2.0/kapfinance-2.2.0.tar.gz
+python -m pip install --no-index --no-deps --no-build-isolation dist/2.3.0/kapfinance-2.3.0.tar.gz
 python -m pip check
 python scripts/verify_installed.py
 ```
@@ -111,18 +136,25 @@ them with isolated Python imports and third-party plugin autoloading disabled.
 
 ## Pending release steps
 
-1. Review the final commit and confirm the [CI workflow](../.github/workflows/tests.yml)
-   passes on Windows and Ubuntu for Python 3.9 through 3.14. Confirm the
-   intended Git tag and PyPI version are available.
-2. Match both artifacts to the approved inputs. If a packaged input changes,
-   rebuild and repeat the audits and installation tests. Record the new
-   digests before publication.
-3. After separate authorization, tag the approved commit as `v2.2.0`.
-   Use the changelog entry for the GitHub release. Attach the verified
-   wheel, sdist and checksum file. Upload only the same two distributions
-   to PyPI using an authorized publisher.
-4. Check the published digests and install `kapfinance==2.2.0` in a fresh
-   environment. Confirm that both public entry points import successfully.
+1. Review the candidate changes, including new modules and tests. After
+   authorization, commit and push the feature branch for PR review.
+   Confirm the [CI workflow](../.github/workflows/tests.yml) passes on
+   Windows and Ubuntu for Python 3.9 through 3.14.
+2. After an approved merge, check the main branch build and match both
+   artifacts against the approved inputs. If a packaged input changes,
+   rebuild and repeat the audits and installation tests. Check the
+   intended tag and PyPI version are available.
+3. After separate authorization, tag the approved commit as `v2.3.0`.
+   Use the changelog entry for the GitHub release and attach the verified
+   wheel, sdist and checksum file.
+4. With PyPI approval, upload only the same two distributions. Compare
+   published digests and install `kapfinance==2.3.0` in a fresh environment.
+   Verify the package version and all four public entry points.
+
+## Previous candidates
+
+The [2.2.0 release checklist](https://github.com/mertkurtcu/kapfinance/blob/ec388cc706b34906b90134d31148d7eaf3d81866/docs/RELEASE.md)
+preserves the local archive release hashes and verification results.
 
 ## Historical 2.0.0 candidate
 

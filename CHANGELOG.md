@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.3.0
+
+- Select one verified filing with `Company.report()`. Discover available
+  nominal quarters with `available_periods()` and inspect gaps with
+  `coverage()`. Publication cutoffs apply before version selection.
+- Open a local report offline with `Report.from_file()`. A report retains
+  its source bytes, identity, metadata and execution evidence for all
+  statement reads, even if the original file changes.
+- Open existing SQLite catalogs read-only with `Catalog.open()`. List groups
+  and filings, select a physical report ID or pass a catalog to `Company`.
+- Create private catalogs and import individual files or directories.
+  Repeated imports reuse verified captures. Changed bytes retain a separate
+  version. Each input has its own transaction and outcome.
+- Inspect catalog counts, audit source and metadata bindings and create
+  verified backups. Existing files are protected against replacement.
+
+The public APIs share the same query engine. Existing statement defaults,
+source provenance, reported precision, missing values and the legacy
+`FinancialDataManager` interface are preserved. Schema v3 catalogs remain
+readable without migration. Python 3.9+, runtime dependencies and the MIT
+license are unchanged. Historical coverage depends on the supplied data.
+
 ## 2.2.0
 
 - Read extracted English KAP reports offline with `Company(data_path=...)`.

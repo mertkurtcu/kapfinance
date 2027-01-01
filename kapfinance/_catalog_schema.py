@@ -1,6 +1,19 @@
 """Append-only SQLite schema for source-verified interpretations and executions."""
 
 import sqlite3
+from typing import Iterator
+
+
+SOURCE_KEYS = {"source_documents": "sha256", "source_captures": "capture_id"}
+INTERPRETATION_KEYS = {
+    "enumeration_interpretations": "interpretation_key", "enumeration_runs": "execution_id",
+    "metadata_interpretations": "snapshot_key", "metadata_runs": "execution_id",
+    "interpretation_conflicts": "id",
+}
+PROVENANCE_KEYS = {
+    "source_conflicts": "evidence_id", "external_documents": "proof_id",
+    "external_identities": "identity", "external_conflicts": "evidence_id",
+}
 
 
 # SQLite matches expression indexes by expression, so discovery and DDL
@@ -25,6 +38,10 @@ def supports_json(connection: sqlite3.Connection) -> bool:
 def add_query_indexes(connection: sqlite3.Connection) -> None:
     """Add derived lookup indexes on writable initialization without changing v3 rows."""
     connection.execute("""
+        CREATE INDEX IF NOT EXISTS enumeration_runs_by_capture
+        ON enumeration_runs(capture_id, interpretation_key)
+    """)
+    connection.execute("""
         CREATE INDEX IF NOT EXISTS metadata_runs_by_snapshot
         ON metadata_runs(snapshot_key, execution_id)
     """)
@@ -37,19 +54,35 @@ def add_query_indexes(connection: sqlite3.Connection) -> None:
 
 def make_immutable(connection: sqlite3.Connection, table: str, key: str) -> None:
     """Protect a table with a single primary key from mutation and replacement."""
+    for statement in _guard_statements(table, key):
+        connection.execute(statement)
+
+
+def _guard_statements(table: str, key: str) -> Iterator[str]:
+    """Share the required trigger definitions between creation and inspection."""
     for operation in ("UPDATE", "DELETE"):
-        connection.execute(f"""
+        yield f"""
             CREATE TRIGGER {table}_no_{operation.lower()}
             BEFORE {operation} ON {table}
             BEGIN SELECT RAISE(ABORT, 'Catalog rows are immutable'); END
-        """)
+        """
     # REPLACE can bypass DELETE triggers when recursive triggers are disabled.
-    connection.execute(f"""
+    yield f"""
         CREATE TRIGGER {table}_no_replace
         BEFORE INSERT ON {table}
         WHEN EXISTS (SELECT 1 FROM {table} WHERE {key} = NEW.{key})
         BEGIN SELECT RAISE(ABORT, 'Catalog rows are immutable'); END
-    """)
+    """
+
+
+def missing_guard(connection: sqlite3.Connection) -> bool:
+    """Check the append-only protections without executing a test mutation."""
+    actual = {" ".join(sql.split()) for (sql,) in connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL"
+    )}
+    return any(" ".join(statement.split()) not in actual
+               for keys in (SOURCE_KEYS, INTERPRETATION_KEYS, PROVENANCE_KEYS)
+               for table, key in keys.items() for statement in _guard_statements(table, key))
 
 
 def add_interpretation_schema(connection: sqlite3.Connection) -> None:
@@ -107,10 +140,7 @@ def add_interpretation_schema(connection: sqlite3.Connection) -> None:
     connection.execute("""
         CREATE INDEX conflicts_by_execution ON interpretation_conflicts(execution_id, stage)
     """)
-    for table, key in (("enumeration_interpretations", "interpretation_key"),
-                       ("enumeration_runs", "execution_id"),
-                       ("metadata_interpretations", "snapshot_key"),
-                       ("metadata_runs", "execution_id"), ("interpretation_conflicts", "id")):
+    for table, key in INTERPRETATION_KEYS.items():
         make_immutable(connection, table, key)
 
 
@@ -156,7 +186,5 @@ def add_provenance_schema(connection: sqlite3.Connection) -> None:
             established_config_json TEXT
         )
     """)
-    for table, key in (("source_conflicts", "evidence_id"), ("external_documents", "proof_id"),
-                       ("external_identities", "identity"),
-                       ("external_conflicts", "evidence_id")):
+    for table, key in PROVENANCE_KEYS.items():
         make_immutable(connection, table, key)

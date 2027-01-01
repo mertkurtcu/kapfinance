@@ -1,10 +1,12 @@
 # Kapfinance — Project status
 
-## 2.2.0 release preparation
+## 2.3.0 release preparation
 
-The [local archive changes](V2_2_0.md) are available for review.
+The [Company, Report and Catalog changes](V2_3_0.md) are available for review.
 The [release checklist](RELEASE.md) records the local candidate artifacts,
 verification results and outstanding publication steps.
+
+The [2.2.0 local archive release](V2_2_0.md) is the compatibility baseline.
 
 ## Historical status on 11 December 2026
 

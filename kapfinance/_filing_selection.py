@@ -72,11 +72,12 @@ class FilingQuery:
     as_of: Optional[date]
     comparative: bool
     listing: bool
+    periods_only: bool = False
 
     @classmethod
     def create(cls, *, start: DateArg, end: DateArg, period: Optional[str], scope: Optional[Scope],
                filing: Optional[str], report_id: Optional[str], as_of: DateArg,
-               comparative: bool = False, listing: bool = False) -> "FilingQuery":
+               comparative: bool = False, listing: bool = False, periods_only: bool = False) -> "FilingQuery":
         """Reject invalid filters before accessing a directory, database or public KAP."""
         first, last, cutoff = _date(start, "start"), _date(end, "end"), _date(as_of, "as_of")
         if first is not None and last is not None and first > last:
@@ -88,7 +89,7 @@ class FilingQuery:
             raise ValueError("report_id must be a nonempty string")
         if type(comparative) is not bool:
             raise ValueError("comparative must be a boolean")
-        return cls(first, last, period, scope, filing, report_id, cutoff, comparative, listing)
+        return cls(first, last, period, scope, filing, report_id, cutoff, comparative, listing, periods_only)
 
     @property
     def requested(self) -> Tuple[str, ...]:
@@ -154,6 +155,24 @@ def candidates(records: Iterable[Filing], query: FilingQuery) -> List[Candidate]
 
 
 Selection = Tuple[Filing, Optional[StatementPresentation]]
+
+
+def newest_quarter(pool: Sequence[Candidate], scope: Optional[Scope]) -> List[Candidate]:
+    """Choose the newest eligible nominal quarter before comparing filing dates."""
+    latest = ""
+    selected = []
+    for candidate in pool:
+        if scope is not None and candidate.record.metadata.report_metadata.scope is not scope:
+            continue
+        period = nominal_period(candidate.record)
+        if period is None:
+            raise SelectionConflict("Cannot order an unresolved nominal quarter. Select a period or report_id.")
+        if period > latest:
+            latest = period
+            selected.clear()
+        if period == latest:
+            selected.append(candidate)
+    return selected
 
 
 def _presentation(record: Filing, kind: str) -> StatementPresentation:

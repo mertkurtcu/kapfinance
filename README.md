@@ -1,8 +1,9 @@
 # Kapfinance
 
 Kapfinance reads public financial statements from Türkiye's Public Disclosure
-Platform (KAP) into pandas DataFrames. Query an extracted archive offline
-or use the automatic SQLite cache for public disclosures.
+Platform (KAP) into pandas DataFrames. Use `Company` to select filings,
+`Report` to inspect a single disclosure and `Catalog` to keep a verified
+local history. Existing `FinancialDataManager` workflows remain available.
 
 ## Install
 
@@ -86,6 +87,55 @@ layouts outside the supported archive profiles raise `UnsupportedStatementError`
 See [local directory queries](https://github.com/mertkurtcu/kapfinance/blob/main/docs/COMPANY_API.md#local-directory-queries)
 for filename filters, observation dates and historical replay limits.
 
+### Select one filing
+
+With an archive covering the requested history, inspect nominal quarters
+and choose a filing using its publication date. The cutoff includes the
+specified day and excludes filings without a known publication date.
+
+```python
+import kapfinance as kf
+
+company = kf.Company("TEST", data_path="FinancialTable")
+print(company.available_periods())
+print(company.coverage(start="2025-01-01", end="2025-12-31"))
+filing = company.report(period="2025-Q4", as_of="2026-03-31")
+print(filing.report_id, filing.publication_date)
+balance = filing.balance_sheet()
+```
+
+To open one supported local file directly, use
+`kf.Report.from_file("FinancialTable/TEST_0042_2025_4.xls")`.
+The report retains the exact bytes and metadata in memory. Opening a new
+report picks up later changes to the file.
+
+### Keep an offline catalog
+
+Use an existing private directory and a fresh database filename. The
+importer processes each report in its own transaction. Review issues
+before relying on the available history.
+
+```python
+import kapfinance as kf
+
+writer = kf.Catalog.create("private/history.sqlite3")
+result = writer.import_directory("FinancialTable")
+print(result.imported, result.unchanged)
+for issue in result.issues:
+    print(issue.path, issue.message)
+
+catalog = kf.Catalog.open("private/history.sqlite3")
+print(catalog.summary())
+print(catalog.company("TEST").reports())
+```
+
+Opening a catalog defaults to read-only access. To resume imports, pass
+`read_only=False` to `Catalog.open()`. Use `catalog.audit()` to check stored
+evidence and `catalog.backup("private/history-copy.sqlite3")` to create a
+verified copy at a new path. Keep both files private.
+
+### Legacy API
+
 The legacy `FinancialDataManager` workflow remains available for local files.
 
 ```python
@@ -102,5 +152,7 @@ local unless you have the applicable distribution rights. The MIT license
 covers the software.
 
 [Company API and access conditions](https://github.com/mertkurtcu/kapfinance/blob/main/docs/COMPANY_API.md) ·
+[Report API](https://github.com/mertkurtcu/kapfinance/blob/main/docs/REPORT_API.md) ·
+[Catalog API](https://github.com/mertkurtcu/kapfinance/blob/main/docs/CATALOG_API.md) ·
 [Changelog](https://github.com/mertkurtcu/kapfinance/blob/main/CHANGELOG.md) ·
 [MIT license](https://github.com/mertkurtcu/kapfinance/blob/main/LICENSE)

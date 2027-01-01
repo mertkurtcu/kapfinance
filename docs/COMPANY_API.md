@@ -1,6 +1,8 @@
 # Company API
 
-Kapfinance 2.2.0 supports Python 3.9 and newer.
+Kapfinance supports Python 3.9 and newer. Version 2.3.0 adds
+[single-report selection and period discovery](#single-report-selection-and-period-discovery)
+and accepts [Catalog objects](CATALOG_API.md) wherever you supply a catalog path.
 
 By default, `Company` identifies the ticker in KAP's BIST directory on
 the first query, finds the company's financial disclosures and reads the
@@ -100,10 +102,87 @@ Kapfinance software. [KAP public access](https://www.kap.org.tr/tr/about/genel-b
 [MKK REST service conditions](https://kap.org.tr/tr/api/about/content-file/8a019492945fbe080194b26d8bed4873)
 [Borsa İstanbul distribution products](https://www.borsaistanbul.com/en/data/data-dissemination/market-data-products)
 
+## Single-report selection and period discovery
+
+This example assumes a local archive containing a fourth-quarter 2025 report for TEST
+published by 31 March 2026.
+
+```python
+import kapfinance as kf
+
+company = kf.Company("TEST", data_path="FinancialTable")
+periods = company.available_periods(as_of="2026-03-31")
+coverage = company.coverage(
+    start="2025-01-01", end="2025-12-31", as_of="2026-03-31"
+)
+print(coverage.available, coverage.missing)
+
+report = company.report(period="2025-Q4", as_of="2026-03-31")
+balance = report.balance_sheet()
+print(report.report_id, report.publication_date)
+```
+
+### Selecting one filing
+
+`company.report(*, period=None, report_id=None, scope=None, filing="latest", as_of=None)`
+returns a verified [Report](REPORT_API.md). It uses the same source as
+`company.reports()` and raises an error if it cannot identify a single filing.
+
+1. Apply any physical ID, nominal quarter, report scope and inclusive
+   publication-day cutoff. A call-level scope overrides the Company default.
+   A cutoff excludes unknown and later publication days.
+2. With neither `period` nor `report_id`, choose the newest eligible nominal
+   quarter. An unresolved quarter prevents reliable ordering. Use an explicit
+   period or ID in that case.
+3. Within the selected quarter, `filing="first"` selects the earliest
+   publication day and `"latest"` selects the latest. A tie in another
+   quarter does not block this selection. A missing publication day cannot
+   order multiple versions. Multiple eligible scopes, tied winning days and
+   competing interpretations raise `AmbiguousDataError`.
+
+Use `company.reports()` to inspect versions. The single-report method
+rejects `filing="all"`. A physical ID still has to satisfy the other filters
+and cannot resolve conflicting metadata interpretations. An unavailable
+requested quarter raises `CoverageError`. An unmatched physical ID or empty
+implicit selection raises `DataUnavailableError`.
+
+The returned object retains the selected bytes and metadata in memory.
+Reading it again requires no live directory, database or connection.
+Calling `company.report()` again rechecks the provider. Use individual
+statement filters when report and table scopes differ.
+
+### Inspecting nominal quarters
+
+- `company.available_periods(*, start=None, end=None, scope=None, as_of=None)`
+  returns a sorted tuple of distinct known quarters such as
+  `("2025-Q3", "2025-Q4")`. An empty selection produces `()`.
+- `company.coverage(*, start, end, scope=None, as_of=None)` requires two
+  bounds and returns `PeriodCoverage`. Both methods accept Python dates
+  and ISO date strings. They include the quarters containing the bounds,
+  even when a bound falls before the quarter end.
+
+For example, a range from 30 September to 1 October 2025 requests Q3 and Q4.
+If a local archive has only a Q4 filing, `available` contains Q4 and
+`missing` contains Q3. A valid empty range of filings returns all requested
+quarters as missing. An unreadable source or conflicting interpretation
+still raises an error. Both methods verify filing metadata without parsing
+value cells. Multiple revisions count once. Comparative observations do
+not fill gaps. Statement availability and complete revision history need
+separate checks.
+
+Automatic KAP discovery and offline cache snapshots cover the latest
+listed quarter. For a bounded coverage query, older requested quarters
+also appear in `unsupported`. Later quarters are missing. A window entirely
+outside the latest listing requires no export download. Unpinned `as_of`
+or `filing="first"` queries require a directory or explicit catalog.
+A cached `report_id` can reopen a prior capture and check its publication
+date. The existing `reports()` and statement methods retain their coverage
+errors for unsupported ranges.
+
 ## Report listings and grouped statements
 
-Kapfinance 2.2.0 adds two methods for directories, explicit
-catalogs and automatic KAP queries.
+Use `reports()` and `statements()` with directories, explicit catalogs
+and automatic KAP queries.
 
 ```python
 import kapfinance as kf
@@ -173,7 +252,7 @@ Separate directory queries create fresh captures, so compare physical
 
 ### Income intervals and comprehensive income
 
-Kapfinance 2.2.0 supports `duration` on `income_statement()`
+Kapfinance supports `duration` on `income_statement()`
 and `comprehensive_income_statement()`. The filing quarter and the
 duration of a reported value are independent filters.
 
@@ -232,7 +311,7 @@ comprehensive = tables["comprehensive_income_statement"]
 
 ### Wide statements
 
-Kapfinance 2.2.0 accepts `presentation="wide"` on each
+Kapfinance accepts `presentation="wide"` on each
 statement method and on `statements()`. The default remains `"full"`.
 All filing, scope, cutoff, duration and coverage checks still apply.
 The result is a pandas DataFrame with a MultiIndex on both axes.
@@ -300,8 +379,8 @@ cause a collision. Select a `report_id`, narrow the period range or use
 
 ## Local directory queries
 
-Kapfinance 2.2.0 adds `data_path=` to `Company`. Use a trusted,
-local, extracted directory of original English KAP HTML exports. Keep the
+Pass `data_path=` to `Company` to query original English KAP HTML exports
+in a trusted local directory. Keep the
 directory outside the checkout and avoid concurrent edits during a query.
 
 ```python
@@ -382,16 +461,21 @@ automatic cache even when `KAPFINANCE_CATALOG` is set. Local catalog tickers
 match the archived filename's report group exactly, ignoring case. Compound
 groups require the full name.
 
+Since 2.3.0, `catalog=` also accepts an open
+[Catalog](CATALOG_API.md) or a sequence mixing catalog objects and paths.
+`catalog.company("TEST")` and `Company("TEST", catalog=catalog)` use the same
+offline selection rules. Repeated resolved paths are read once.
+
 Statement replay from an explicit catalog requires the recorded parser
 profile. If that profile is unavailable, the query raises
 `UnsupportedStatementError`.
 
-Kapfinance 2.2.0 uses SQLite indexes for company, nominal
-quarter, report ID and execution lookups. Existing schema v3 catalogs
-remain readable without the new indexes. Explicit `catalog=` queries and
-offline cache reads never install indexes. The internal catalog writer
-installs missing indexes when it opens a database for writing. The
-company and quarter index uses SQLite's JSON functions when available.
+Kapfinance uses SQLite indexes for company, nominal quarter, report ID and
+execution lookups. Existing schema v3 catalogs remain readable without
+optional indexes. Explicit `catalog=` queries and offline cache reads never
+install indexes. `Catalog.create()` creates indexes for a new database.
+`Catalog.open()` keeps the existing layout in both modes. The company and
+quarter index uses SQLite's JSON functions when available.
 
 Use `period=` to narrow discovery to a filing quarter or `report_id=` to
 select an exact physical report. Observation dates remain independent
@@ -431,37 +515,26 @@ history[["account", "account_id", "period_start", "period_end", "amount",
          "currency", "scale", "report_id"]]
 ```
 
-For original KAP archive members with filenames such as
-`THYAO_1598897_2026_1.xls`, a maintainer can admit individually selected
-local reports with the internal catalog tools. Use a separate private SQLite
-file and keep the original filename and bytes. Run the import in the Python
-environment used for subsequent reads.
+Use the [public Catalog importer](CATALOG_API.md#creating-and-importing) to build a
+private history. Keep the original filenames and bytes. Run the import in
+the Python environment used for subsequent reads.
 
 ```python
-from uuid import uuid4
+import kapfinance as kf
 
-from kapfinance._catalog_interpretations import SQLiteCatalog
-from kapfinance.enumeration import Status, _enumerate_archive
-from kapfinance.metadata import extract_metadata
-from kapfinance.source import ingest_file
-
-catalog = SQLiteCatalog("/private/history.sqlite3")
-for path in original_archive_members:
-    source = ingest_file(path, source_namespace="local-kap-archive")
-    enumeration = _enumerate_archive(source)
-    if enumeration.interpretation.status is not Status.COMPLETE:
-        raise ValueError(f"Unsupported report layout in {path}")
-    metadata = extract_metadata(source, enumeration.interpretation)
-    if metadata.interpretation is None:
-        raise ValueError(f"Unresolved report metadata in {path}")
-    catalog.store_source(source)
-    catalog.store_enumeration(uuid4(), enumeration)
-    catalog.store_metadata(uuid4(), metadata)
+catalog = kf.Catalog.create("private/history.sqlite3")
+result = catalog.import_directory("FinancialTable")
+for issue in result.issues:
+    print(issue.path, issue.message)
+company = catalog.company("THYAO")
 ```
 
-Then pass `catalog="/private/history.sqlite3"` to `Company`. Generic web
-exports without an archive report group require an existing verified cache
-entry for lookup by report ID.
+For later reads pass `catalog="private/history.sqlite3"` to `Company`.
+To import more reports, use `kf.Catalog.open("private/history.sqlite3",
+read_only=False)`. For generic web exports without an archive report group,
+lookup through `Company` requires
+an existing verified cache entry. Since 2.3.0,
+`catalog.report(report_id)` can open an admitted ungrouped filing directly.
 
 The individual statement methods and `statements()` share these keyword
 arguments. See [income intervals](#income-intervals-and-comprehensive-income)
