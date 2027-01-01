@@ -41,6 +41,26 @@ ENV/
 # Jupyter
 .ipynb_checkpoints/
 
+# Private KAP reports, extracted archives and analysis exports
+FinancialTable/
+FinancialTables/
+FinancialTable_*/
+KAP_Exports/
+*.[xX][lL][sS]
+*.[xX][lL][sS][xXmMbB]
+*.[rR][aA][rR]
+FinancialTable*.zip
+FinancialTable*.7z
+
+# Local SQLite catalogs, caches, journals and write-ahead logs
+*.[sS][qQ][lL][iI][tT][eE]
+*.[sS][qQ][lL][iI][tT][eE]3
+*.[dD][bB]
+*.[dD][bB]3
+*-journal
+*-wal
+*-shm
+
 # OS files
 Thumbs.db
 Desktop.ini

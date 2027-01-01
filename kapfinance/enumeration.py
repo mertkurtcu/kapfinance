@@ -25,8 +25,11 @@ from .source import IngestedSource
 _ARCHIVE_ADAPTER = "kap-excel-html-single-archive-v1"
 _CELL_ARCHIVE_ADAPTER = "kap-excel-html-single-archive-v2"
 _REMEDIATION_ADAPTER = "kap-excel-html-single-archive-v3"
+_HISTORICAL_ADAPTER = lexical._HISTORICAL_ADAPTER
 _WEB_EXPORT_ADAPTER = lexical._WEB_EXPORT_ADAPTER
-_ARCHIVE_ADAPTERS = (_ARCHIVE_ADAPTER, _CELL_ARCHIVE_ADAPTER, _REMEDIATION_ADAPTER)
+_EXTENDED_ADAPTERS = (_REMEDIATION_ADAPTER, _HISTORICAL_ADAPTER)
+_ARCHIVE_ADAPTERS = (_ARCHIVE_ADAPTER, _CELL_ARCHIVE_ADAPTER, *_EXTENDED_ADAPTERS)
+_DIMENSIONAL_ADAPTERS = (_CELL_ARCHIVE_ADAPTER, *_EXTENDED_ADAPTERS, _WEB_EXPORT_ADAPTER)
 
 
 @dataclass(frozen=True)
@@ -143,9 +146,22 @@ _HOLDING_VARIANTS = tuple(tuple(f"holding_role_{suffix}" for suffix in
                           for income, oci in (("310004", "420000"), ("310004", "410000"), ("310030", "420000")))
 _REMEDIATION_FAMILIES = {**dict.fromkeys(_GENERAL_VARIANTS, Family.GENERAL),
                          **dict.fromkeys(_HOLDING_VARIANTS, Family.HOLDING)}
+# The two historical roles occur together. Admit only the reviewed complete
+# sequences and retain the original tokens in every physical witness.
+_HISTORICAL_FAMILIES = {
+    ("general_role_210000", "general_role_310003", "general_role_520000",
+     "general_role_610000"): Family.GENERAL,
+    ("general_role_210000", "general_role_310000", "general_role_420000",
+     "general_role_520000", "general_role_610000"): Family.GENERAL,
+    ("holding_role_210000", "holding_role_310004", "holding_role_420000",
+     "holding_role_520000", "holding_role_610000"): Family.HOLDING,
+    ("holding_role_210000", "holding_role_310004", "holding_role_410000",
+     "holding_role_520000", "holding_role_610000"): Family.HOLDING,
+}
 _ARCHIVE_CONFIG = EnumerationConfig(adapter_id=_ARCHIVE_ADAPTER)
 _CELL_ARCHIVE_CONFIG = EnumerationConfig(adapter_id=_CELL_ARCHIVE_ADAPTER)
 _REMEDIATION_CONFIG = EnumerationConfig(adapter_id=_REMEDIATION_ADAPTER)
+_HISTORICAL_CONFIG = EnumerationConfig(adapter_id=_HISTORICAL_ADAPTER)
 _WEB_EXPORT_CONFIG = EnumerationConfig(adapter_id=_WEB_EXPORT_ADAPTER)
 _COMPARATIVE_BALANCE_ROLES = frozenset(("general_role_210015", "banks_role_210011", "finance_role_210014"))
 _LEGACY_QUALIFIED_ROLES = frozenset(FAMILIES[Family.BANKS][:2])
@@ -162,9 +178,11 @@ _ROLE_LIKE = re.compile(r"(?:tbl_|_role_)")
 
 
 def _role_family(roles: Tuple[str, ...], config: EnumerationConfig) -> Optional[Family]:
-    if config.adapter_id in (_CELL_ARCHIVE_ADAPTER, _REMEDIATION_ADAPTER, _WEB_EXPORT_ADAPTER) and roles == _FINANCE_ROLES:
+    if config.adapter_id == _HISTORICAL_ADAPTER and roles in _HISTORICAL_FAMILIES:
+        return _HISTORICAL_FAMILIES[roles]
+    if config.adapter_id in _DIMENSIONAL_ADAPTERS and roles == _FINANCE_ROLES:
         return Family.FINANCE
-    if config.adapter_id == _REMEDIATION_ADAPTER and roles in _REMEDIATION_FAMILIES:
+    if config.adapter_id in _EXTENDED_ADAPTERS and roles in _REMEDIATION_FAMILIES:
         return _REMEDIATION_FAMILIES[roles]
     if config.adapter_id in _ARCHIVE_ADAPTERS and roles in _ARCHIVE_FAMILIES:
         return _ARCHIVE_FAMILIES[roles]
@@ -173,8 +191,7 @@ def _role_family(roles: Tuple[str, ...], config: EnumerationConfig) -> Optional[
 
 def _qualified_roles(config: EnumerationConfig) -> frozenset:
     """Keep the historical metadata interpretation of earlier archive adapters."""
-    return (_ARCHIVE_QUALIFIED_ROLES if config.adapter_id in
-            (_CELL_ARCHIVE_ADAPTER, _REMEDIATION_ADAPTER, _WEB_EXPORT_ADAPTER)
+    return (_ARCHIVE_QUALIFIED_ROLES if config.adapter_id in _DIMENSIONAL_ADAPTERS
             else _LEGACY_QUALIFIED_ROLES)
 
 
@@ -556,6 +573,13 @@ def _equity_header_continuation(rows, role: str) -> bool:
 def _statement_regions(direct, config):
     """Return the physical statement tables, validating public-export wrappers."""
     outer = direct[6:]
+    if config.adapter_id == _HISTORICAL_ADAPTER and outer and outer[0].tag == "h1":
+        if (len(outer) < 2 or outer[1].tag != "p" or len(outer[0]) or len(outer[1])
+                or dict(outer[0].attrib) != {"style": "font-size: medium"} or outer[1].attrib
+                or _content(outer[0]) != "General Information About Financial Statements"
+                or not _content(outer[1])):
+            _fail("AMBIGUOUS", "COMPETING_REPORT_ANCHOR", "HISTORICAL_NOTE")
+        return outer[2:]
     if config.adapter_id != _WEB_EXPORT_ADAPTER:
         return outer
     if not outer or len(outer) % 6:
@@ -578,7 +602,7 @@ def _statement_regions(direct, config):
 def _structure(raw, lex, elems, indexes, config):
     web_export = config.adapter_id == _WEB_EXPORT_ADAPTER
     archive_profile = config.adapter_id in _ARCHIVE_ADAPTERS or web_export
-    role_pattern = (_REMEDIATION_ROLE if config.adapter_id == _REMEDIATION_ADAPTER
+    role_pattern = (_REMEDIATION_ROLE if config.adapter_id in _EXTENDED_ADAPTERS
                     else _ARCHIVE_ROLE if archive_profile else _ROLE)
     root = elems[0]
     head, body = root.find("head"), root.find("body")
@@ -616,7 +640,10 @@ def _structure(raw, lex, elems, indexes, config):
         text = _content(elem)
         if not text.startswith(label + ":") or not text[len(label)+1:].strip():
             _fail("AMBIGUOUS", "AMBIGUOUS_REPORT_BOUNDARY", "REPORT_FIELD")
-    if [x for x in elems if x.tag == "h1"] != direct[:2]:
+    historical_note = (config.adapter_id == _HISTORICAL_ADAPTER and len(direct) > 6
+                       and direct[6].tag == "h1")
+    headings = direct[:2] + (direct[6:7] if historical_note else [])
+    if [x for x in elems if x.tag == "h1"] != headings:
         _fail("AMBIGUOUS", "COMPETING_REPORT_ANCHOR", "EXTRA_HEADING")
     # Match complete and split report-level cues in descendant text. A bounded
     # prefix per node avoids repeatedly joining the entire statement subtree.
@@ -692,7 +719,7 @@ def _structure(raw, lex, elems, indexes, config):
     if config.adapter_id == _ARCHIVE_ADAPTER and tuple(roles) == _FINANCE_ROLES:
         _fail("UNSUPPORTED", "UNSUPPORTED_TEMPLATE", "FINANCE_ROLE_SEQUENCE")
     family = _role_family(tuple(roles), config)
-    if family is None:
+    if family is None or (historical_note and tuple(roles) not in _HISTORICAL_FAMILIES):
         _fail("AMBIGUOUS", "ROLE_CONFLICT", "ROLE_SEQUENCE")
     evidence = []
     def add(kind, elem, literal):
@@ -807,6 +834,17 @@ def enumerate_source(source: IngestedSource, *, config: EnumerationConfig = Enum
     _validate_established(established, result)
     logs, truncated = _native_log(parser)
     return EnumerationRun(source.capture, result, platform.system(), logs, truncated)
+
+
+def _enumerate_archive(source: IngestedSource) -> EnumerationRun:
+    """Preserve v3 identities and retry only potential historical templates."""
+    original = enumerate_source(source, config=_REMEDIATION_CONFIG)
+    if any(issue.detail_code in ("ROLE_SEQUENCE", "UNAPPROVED_TAG")
+           for issue in original.interpretation.diagnostics):
+        historical = enumerate_source(source, config=_HISTORICAL_CONFIG)
+        if historical.interpretation.status is Status.COMPLETE:
+            return historical
+    return original
 
 
 def verify_source_interpretation(source: IngestedSource, candidate: EnumerationInterpretation,

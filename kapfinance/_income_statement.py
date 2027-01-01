@@ -6,9 +6,10 @@ from .metadata import MetadataInterpretation, PeriodKind
 from .source import IngestedSource
 
 
+_OCI_SECTION = "OTHER COMPREHENSIVE INCOME"
 _LAYOUT = StatementLayout(
     "general_role_310003", "income statement", PeriodKind.DURATION, (2, 4),
-    section_labels=("PROFIT (LOSS)", "OTHER COMPREHENSIVE INCOME"), typed_rows=True,
+    section_labels=("PROFIT (LOSS)", _OCI_SECTION), typed_rows=True,
 )
 
 

@@ -4,12 +4,11 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from enum import Enum
-import re
 from typing import Iterator, Mapping, Optional, Tuple
 
 from ._account_registry import AccountRegistry, AccountRule, CanonicalAccount, REGISTRY_V1_2
-from ._general_statement import AmountCell, CellEvidence, GeneralStatement, StatementRow, _row_number
-from .enumeration import Family, _ARCHIVE_QUALIFIED_ROLES, _REMEDIATION_CONFIG, _role_family
+from ._general_statement import AmountCell, CellEvidence, GeneralStatement, StatementRow, source_row_token
+from .enumeration import Family, _ARCHIVE_QUALIFIED_ROLES, _HISTORICAL_CONFIG, _role_family
 from .metadata import ContextAxis, PeriodKind, SPACE
 
 
@@ -173,10 +172,9 @@ def standardize_statement(
     if presentation not in statement.metadata.statements:
         raise ValueError("Statement presentation is outside the report metadata")
     roles = tuple(item.role_raw for item in statement.metadata.statements)
-    family = _role_family(roles, _REMEDIATION_CONFIG)
+    family = _role_family(roles, _HISTORICAL_CONFIG)
     role = presentation.role_raw
-    tokens = tuple(_row_number(tuple(re.split(r"[ \t\r\n\f]+", row.raw_class or "")), role)
-                   for row in statement.rows)
+    tokens = tuple(source_row_token(row, role) for row in statement.rows)
     counts = Counter(token for token in tokens if token is not None)
     anchors = {token: row for token, row in zip(tokens, statement.rows)
                if token is not None and counts[token] == 1}

@@ -1,8 +1,12 @@
 # Kapfinance — Prioritized roadmap
 
-Updated 11 December 2026.
+The [2.2.0 local archive changes](V2_2_0.md) are ready for release review.
+See the [candidate verification and release checklist](RELEASE.md).
+The milestones below record the work leading to 2.0.0.
 
-## Current milestone
+Historical milestones recorded on 11 December 2026.
+
+## Historical 2.0.0 milestone
 
 Phase 2B is complete and merged through PR #2 at accepted main HEAD `ba69d37bba76f215f0ba0ac689fb1a2514142b9f`. See [project status](PROJECT_STATUS.md#phase-2b-closure-and-phase-2c-start) for the closure record.
 

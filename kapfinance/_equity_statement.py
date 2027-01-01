@@ -13,13 +13,24 @@ from ._general_statement import (
     _parse_row, _statement_source,
 )
 from ._metadata_evidence import Acquisition
-from .enumeration import EnumerationInterpretation, _ARCHIVE_EQUITY_ROLES
+from .enumeration import EnumerationInterpretation, _ARCHIVE_EQUITY_ROLES, _HISTORICAL_FAMILIES
 from .metadata import SPACE, ContextAxis, MetadataInterpretation, PeriodKind, StatementContext
 from .source import IngestedSource
 
 
 _HEADER = "taxonomy-dimensional-header-cell"
 _SUBTOTAL = "taxonomy-dimensional-header-abstract-cell"
+_LAST = "taxonomy-dimensional-header-last-cell"
+
+# The early 48-column matrix carries spans but no parent or column IDs.
+# Positive entries are groups, zero is a leaf, None is a blank subtotal.
+_HISTORICAL_SPANS = (
+    (47, None),
+    (45, None, 0),
+    (0,) * 11 + (11, None, 14, None) + (0,) * 4 + (2, None),
+    (0, 4, None) + (0,) * 6 + (3, None, 3, None) + (0,) * 7,
+    (0,) * 10,
+)
 
 
 class EquityRowKind(str, Enum):
@@ -102,11 +113,16 @@ def _header_depth(source: Acquisition, rows: Tuple[_Element, ...]) -> int:
 
 
 def _dimensions(
-    source: Acquisition, headers: Tuple[_Element, ...],
+    source: Acquisition, headers: Tuple[_Element, ...], *, physical: bool = False,
 ) -> Tuple[ColumnDimension, ...]:
     """Prove the physical grid and its parent tokens before binding value cells."""
     if not headers:
         return ()
+    if physical:
+        spans = tuple(tuple(source.attr(cell, "colspan") for cell in row) for row in headers)
+        expected = tuple(tuple(None if n is None else str(n) for n in row) for row in _HISTORICAL_SPANS)
+        if spans != expected:
+            return ()
     limit = sum(map(len, headers))
     width = sum(max(1, _number(source.attr(cell, "colspan"), 1, limit)) for cell in headers[0])
     if not 0 < width <= limit:
@@ -128,7 +144,15 @@ def _dimensions(
             stop = slot + max(1, colspan)
             bottom = level + rowspan
             subtotal = _SUBTOTAL in classes
-            group = _HEADER in classes and colspan > 0 and "span-elem" in classes
+            group = _HEADER in classes and colspan > 0 and (physical or "span-elem" in classes)
+            if physical:
+                if (set(classes) - {_HEADER, _SUBTOTAL, _LAST}
+                        or any(attr is not None for attr in (
+                            node.parent_raw, node.first_col_span_raw, node.column_id_raw))
+                        or subtotal != (node.colspan_raw is None)
+                        or (subtotal and _LAST not in classes)
+                        or node.rowspan_raw != (None if group else str(depth - level))):
+                    return ()
             if (subtotal == (_HEADER in classes) or _VALUE in classes or colspan < 0 or rowspan < 1
                     or stop > width or bottom > depth or any(end > level for end in ends[slot:stop])):
                 return ()
@@ -141,15 +165,17 @@ def _dimensions(
                 if (colspan != 1 or not group_path or group_path[:-1] != parent
                         or ends[slot - 1] != level + 1 or node.parent_raw is not None
                         or node.evidence.raw_text.strip(SPACE)
-                        or _marker(classes, "abstract-parent-") != _group_index(group_path)):
+                        or (not physical and _marker(classes, "abstract-parent-") != _group_index(group_path))):
                     return ()
                 parent = group_path
                 index = _marker(classes, "col-abstract-index-")
             else:
                 if (not node.evidence.raw_text.strip(SPACE)
-                        or node.parent_raw != (_group_index(parent) if parent else "0")):
+                        or (not physical and node.parent_raw != (_group_index(parent) if parent else "0"))):
                     return ()
                 index = _marker(classes, "span-index-" if "span-elem" in classes else "col-index-")
+            if physical:
+                index = f"physical:{slot + 4}"
             if index is None:
                 return ()
             collapsed = not group and "span-elem" in classes
@@ -241,7 +267,10 @@ def parse_equity_statement(
     acquisition, presentation, rows = _statement_source(
         source, enumeration, metadata, layout, verified_source=verified_source)
     depth = _header_depth(acquisition, rows)
-    columns = _dimensions(acquisition, rows[1:depth])
+    headers = rows[1:depth]
+    physical = (tuple(item.role_raw for item in metadata.statements) in _HISTORICAL_FAMILIES
+                and bool(headers and len(headers[0])) and acquisition.attr(headers[0][0], "parent") is None)
+    columns = _dimensions(acquisition, headers, physical=physical)
     issues = [] if columns else [LayoutIssue.UNSUPPORTED_HEADER_GRID]
     contexts = presentation.contexts
     overlapping = _overlapped_rows(acquisition, rows, depth, contexts)

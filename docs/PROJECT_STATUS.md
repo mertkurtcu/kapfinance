@@ -1,6 +1,14 @@
 # Kapfinance — Project status
 
-**As of 11 December 2026** | Phases 2–5 closed | 2.0.0 candidate verified for manual PR review.
+## 2.2.0 release preparation
+
+The [local archive changes](V2_2_0.md) are available for review.
+The [release checklist](RELEASE.md) records the local candidate artifacts,
+verification results and outstanding publication steps.
+
+## Historical status on 11 December 2026
+
+Phases 2–5 closed. The 2.0.0 candidate was verified for manual PR review.
 
 ## Phase 6 release verification
 

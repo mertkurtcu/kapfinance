@@ -204,7 +204,7 @@ def test_scope_selection_and_unknown_units(tmp_path):
     with pytest.raises(ValueError):
         kf.Company("TEST", catalog=path, scope="either")
     with pytest.raises(ValueError, match="presentation"):
-        preferred.balance_sheet(presentation="wide")
+        preferred.balance_sheet(presentation="unknown")
 
 
 def test_local_coverage_requires_current_observations_and_selected_scope(tmp_path):
