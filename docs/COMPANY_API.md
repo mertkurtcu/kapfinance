@@ -1,11 +1,12 @@
 # Company API
 
-Kapfinance 2.1.0 supports Python 3.9 and newer.
+Kapfinance 2.2.0 supports Python 3.9 and newer.
 
-`Company` acquires source-backed statements on the first query. It identifies
-the ticker in KAP's BIST directory, finds the company's financial disclosures
-and reads the English Excel export linked on each selected filing. All four
-statement methods share the local SQLite cache.
+By default, `Company` identifies the ticker in KAP's BIST directory on
+the first query, finds the company's financial disclosures and reads the
+English Excel export linked on each selected filing. This mode shares a
+local SQLite cache across statement methods. For offline historical data,
+use a [directory](#local-directory-queries) or [catalog](#existing-local-catalogs).
 
 ```python
 import kapfinance as kf
@@ -24,7 +25,7 @@ quarter, or use the local workflow below for historical queries.
 If KAP lists more than four financial disclosures for the latest quarter,
 the call raises `DataUnavailableError` before downloading any subset.
 
-Use an existing catalog covering the requested history for older quarters,
+Use a catalog or local directory covering the requested history for older quarters,
 publication cutoffs (`as_of`), or `filing="first"` and `filing="all"`.
 The public results cannot establish that history. Pass `report_id=` to reopen
 an exact version already in the cache, including a version superseded by a
@@ -99,6 +100,279 @@ Kapfinance software. [KAP public access](https://www.kap.org.tr/tr/about/genel-b
 [MKK REST service conditions](https://kap.org.tr/tr/api/about/content-file/8a019492945fbe080194b26d8bed4873)
 [Borsa İstanbul distribution products](https://www.borsaistanbul.com/en/data/data-dissemination/market-data-products)
 
+## Report listings and grouped statements
+
+Kapfinance 2.2.0 adds two methods for directories, explicit
+catalogs and automatic KAP queries.
+
+```python
+import kapfinance as kf
+
+company = kf.Company("ACSEL", data_path="FinancialTable")
+reports = company.reports(period="2017-Q1", as_of="2017-05-02")
+print(reports[["period", "publication_date", "scope", "report_id"]])
+
+tables = company.statements(period="2017-Q1", as_of="2017-05-02", comparative=True)
+balance = tables["balance_sheet"]
+income = tables["income_statement"]
+cash = tables["cash_flow"]
+equity = tables["equity_statement"]
+```
+
+### Listing reports
+
+`reports()` returns a DataFrame with one row per distinct visible physical
+report. Repeated captures with the same interpretation collapse to one row.
+Conflicting interpretations raise `AmbiguousDataError`. A listing verifies
+source metadata without parsing statement values. The status
+`metadata_extracted` does not guarantee that every statement can be read.
+An unreadable candidate can still prevent a reliable listing.
+
+| Fields | Meaning |
+| --- | --- |
+| `ticker`, `period`, `scope` | Requested ticker, nominal filing quarter and report-level scope. Individual tables may have different scopes. |
+| `publication_date`, `publication_raw` | Resolved publication day and original text. |
+| `candidate_disclosure_id`, `kap_disclosure_id` | Filename digits, including leading zeros, and a separate ID supported by verified authoritative evidence, when available. |
+| `currency`, `scale` | Each field is populated only when all statement headers agree on it. Read individual observations for their units. |
+| `status`, `issues`, `statement_roles` | Metadata status, report issues and original role sequence. |
+| `report_id`, `document_sha256`, `source`, `source_location` | Physical report identity, digest, original locator and structured location. |
+| `capture_id`, `metadata_execution_id`, `metadata_fingerprint` | Provenance of the selected capture and metadata interpretation. |
+
+- By default, the listing retains all visible versions and scopes, including
+  same-day ties. It respects the Company scope unless overridden. Use
+  `filing="latest"` or `"first"` for one version per quarter and scope.
+  An unresolved publication order raises `AmbiguousDataError`.
+- Use `period`, `scope`, `as_of` and `report_id` to narrow the results.
+  A cutoff excludes unknown and later publication days before version selection.
+  Pass a chosen row's `report_id` to `statements()` to pin that physical version.
+- For listings, `start` and `end` include the nominal quarters containing
+  those dates. A bounded local listing can have gaps. Inspect
+  `reports.attrs["period_coverage"].missing`. With no matches, a missing
+  requested quarter raises `CoverageError`, otherwise the call raises
+  `DataUnavailableError`.
+- Automatic discovery covers only the latest publicly listed quarter.
+  An unpinned request for `filing="all"`, `filing="first"` or `as_of`
+  requires a local directory or explicit catalog. Offline automatic mode
+  uses the saved discovery snapshot.
+
+### Reading statements together
+
+`statements()` accepts the common statement filters, including
+`presentation="simple"` and `standardized=True`. It defaults to
+`filing="latest"`. Each dictionary value is a DataFrame with the same
+columns and coverage rules as its individual method. Date filters apply
+to actual observation end dates. A request for an uncovered quarter fails
+even if a comparative observation ends in that quarter.
+
+Each call discovers candidates once and shares a verified source across
+the requested parsers for each selected report. The call raises if a required
+table fails. It also rejects mixed scopes or different sets of report IDs
+across tables. Use individual methods to inspect tables separately.
+Separate directory queries create fresh captures, so compare physical
+`report_id` and `document_sha256` across calls.
+
+### Income intervals and comprehensive income
+
+Kapfinance 2.2.0 supports `duration` on `income_statement()`
+and `comprehensive_income_statement()`. The filing quarter and the
+duration of a reported value are independent filters.
+
+```python
+company = kf.Company("THYAO", data_path="FinancialTable", scope="consolidated")
+cumulative = company.income_statement(period="2025-Q2", duration="cumulative")
+quarter = company.income_statement(period="2025-Q2", duration="three_month")
+comprehensive = company.comprehensive_income_statement(
+    period="2025-Q2", duration="three_month", comparative=True, standardized=True
+)
+```
+
+| Duration | Selected observations |
+| --- | --- |
+| `"all"` (default) | Every reported interval allowed by the other filters. |
+| `"cumulative"` | Ordinary income columns without a short-period label. The source establishes the start and end dates. |
+| `"three_month"` | Columns explicitly headed `3 Months` with an inclusive three-month interval. |
+
+Selection uses the original period evidence in each table. With
+`comparative=True`, the filter applies separately to current and comparative
+columns. For a three-month selection, the short interval must end on the
+same day as its corresponding cumulative interval and fall within it when
+both are present. Conflicting intervals raise `AmbiguousDataError`.
+
+An ordinary Q1 column stays cumulative even when its dates span three
+months. Kapfinance never subtracts two cumulative amounts to obtain a
+quarter. Duration and section filters apply after filing selection, so
+a missing column or section cannot promote an older revision. A missing
+requested quarter raises `CoverageError`. An empty selection without
+required quarter coverage raises `DataUnavailableError`. A blank cell in
+an existing column retains its original status and missing amount.
+
+`comprehensive_income_statement()` uses the source layout.
+
+- A separate comprehensive income table supplies all its rows, including
+  any reported profit or loss row. Its period headers, scope, currency,
+  scale and source spans belong to that table.
+- In a combined statement, the method returns only rows under the
+  recognized `OTHER COMPREHENSIVE INCOME` section heading. An account
+  label alone cannot establish a section. `income_statement()` continues
+  to include the whole combined table. The two views therefore overlap.
+  Avoid summing them together.
+
+To request both views in one read, pass `include_comprehensive_income=True`
+to `statements()`. The extra view becomes a required fifth result.
+`income_duration` applies only to the income views. A combined physical
+table is parsed once and both views retain the same source evidence.
+
+```python
+tables = company.statements(
+    period="2025-Q2", income_duration="three_month", include_comprehensive_income=True
+)
+quarter = tables["income_statement"]
+comprehensive = tables["comprehensive_income_statement"]
+```
+
+### Wide statements
+
+Kapfinance 2.2.0 accepts `presentation="wide"` on each
+statement method and on `statements()`. The default remains `"full"`.
+All filing, scope, cutoff, duration and coverage checks still apply.
+The result is a pandas DataFrame with a MultiIndex on both axes.
+
+```python
+company = kf.Company("THYAO", data_path="FinancialTable", scope="consolidated")
+wide = company.income_statement(
+    period="2025-Q2", comparative=True, standardized=True, presentation="wide"
+)
+print(wide.columns.to_frame(index=False))
+print(wide.index.get_level_values("account"))
+
+# Keep the three-month columns for the current and comparative periods.
+short = wide.loc[:, wide.columns.get_level_values("duration_label") == "3 Months"]
+```
+
+**Columns** are ordered by `period_end` and then `period_start`. The
+remaining levels are `period_kind`, `period_relation` and `duration_label`.
+A six-month cumulative value and a reported three-month value ending
+on the same day occupy separate columns. An instant has no start date.
+pandas can display absent index components as `NaN`.
+
+**Rows** follow first appearance in the selected reports. Each row keeps
+the `account` caption from the long view, `statement_role`, `source_row`,
+`scope`, `currency` and `scale`. Changes of units or source layout can put
+an account on a separate row. No amounts are converted, summed or filled.
+Row keys describe source structure and do not establish economic
+equivalence across periods.
+
+- `source_row` uses the template row token, falling back to the physical
+  ordinal. Typed rows identify their parent. Equity uses the offset within
+  each period block to align repeated rows.
+- Sections and banking qualifiers appear when present. Equity keeps
+  `equity_row_kind`, `dimension_index`, the complete caption path in
+  `dimension_path` and `is_subtotal`.
+- `standardized=True` adds `account_id` and `mapping_status` to the index.
+  Unmapped rows remain visible. Equal captions alone never establish that
+  observations belong in the same cell.
+
+**Cell evidence** is available in `wide.attrs["observations"]` by row
+and column labels. Each entry contains the full observation plus
+`source_row`. The matrix stores `Decimal` amounts or `None` in object
+columns. A reported blank or unresolved value has an evidence entry.
+A row and period combination absent from the source has no entry.
+
+```python
+row, column = wide.index[0], wide.columns[0]
+fact = wide.attrs["observations"].get((row, column))
+if fact is not None:
+    print(fact["value_status"], fact["raw_amount"], fact["amount"])
+    print(fact["report_id"], fact["document_sha256"], fact["value_span"])
+```
+
+The mapping describes the original result. Use labels from the displayed
+axes after reordering. Keep the original DataFrame for evidence since
+exports and pandas transformations may discard attributes or change
+labels. Coverage remains in `attrs["period_coverage"]` and automatic
+queries also keep `attrs["kap_coverage"]`.
+
+Multiple versions of the same nominal quarter or competing observations
+for a single coordinate raise `AmbiguousDataError`, even for equal or
+blank amounts. Repeated comparative columns in different reports can
+cause a collision. Select a `report_id`, narrow the period range or use
+`presentation="full"` to inspect all observations.
+
+## Local directory queries
+
+Kapfinance 2.2.0 adds `data_path=` to `Company`. Use a trusted,
+local, extracted directory of original English KAP HTML exports. Keep the
+directory outside the checkout and avoid concurrent edits during a query.
+
+```python
+from pathlib import Path
+import kapfinance as kf
+
+root = Path("FinancialTable")
+company = kf.Company("THYAO", data_path=root, scope="consolidated")
+income = company.income_statement(period="2025-Q2", as_of="2025-08-05")
+balance = company.balance_sheet(start="2025-01-01", end="2025-06-30")
+
+# Select a candidate disclosure by its exact filename digits.
+one = kf.Company("THYAO", data_path=root, disclosure="1472624")
+cash = one.cash_flow(period="2025-Q2", presentation="simple")
+```
+
+Directory queries run offline even with the default `offline=False`. They
+ignore `KAPFINANCE_CATALOG` and `KAPFINANCE_CACHE`. Combining `data_path`
+with an explicit `catalog` or `cache_path` raises `ValueError`. Public KAP
+`refresh()` is unavailable. No database or index file is written.
+
+### Discovery and selection
+
+Each query builds a fresh in-memory index of filenames under
+the root. It skips links, nested junctions and unrecognized names. The
+pattern is `GROUP_DISCLOSURE_YYYY_Q.xls`, with a numeric disclosure and a
+single quarter digit from 1 through 4. For example, `TEST-A_0042_2025_4.xls`
+matches the group `TEST-A` case-insensitively. Use the entire group and
+preserve leading zeros in the optional `disclosure` string. These are
+filename candidates. They do not authenticate issuer or disclosure identity.
+
+- `period=` limits discovery to that nominal quarter. The report body must
+  independently establish the same nominal year and quarter.
+- Without a pin, `start` and `end` bound the filename search by the calendar
+  quarters containing those dates. With `comparative=True`, later filings
+  remain candidates. The usual inclusive observation filters then apply to
+  actual statement dates. For non-calendar filings whose nominal quarter
+  falls outside the search window, specify `period`, `disclosure` or `report_id`.
+- A `report_id` identifies physical bytes and a report ordinal. Locating
+  it can require hashing all files for the group. Supply `period` as well
+  to narrow the search. A filename disclosure filter alone cannot pin bytes.
+- Scope, publication cutoff and filing version are resolved from source
+  metadata. All competing candidates in the selected window must be readable.
+  Unsupported layouts and missing or conflicting body periods raise
+  `UnsupportedStatementError`. A bad candidate cannot silently promote an
+  older version. Narrow the selection to inspect a supported filing.
+
+### Source lifetime
+
+Each read has its own capture and metadata execution IDs. The returned
+source locator, SHA-256 digest, original labels and byte spans refer to
+the bytes read for that query. A later query sees added, replaced and
+removed files. Detected changes during a read raise `DataUnavailableError`.
+The directory cannot replay a removed version or prove that all historical
+filings are present. Preserve the original files and use a private catalog
+when durable replay is required.
+
+### Historical general and holding reports
+
+Kapfinance supports selected older reports with the original
+`210000` balance sheet and `520000` cash flow roles. The exact sequence
+of statement roles determines eligibility. A reporting year alone cannot
+identify the layout. See the [supported sequences](ARCHIVE_VALIDATION.md#fourth-archive-adapter).
+
+Historical balance and cash flow rows retain their source roles and return
+`mapping_status="unmapped"` when standardization has no rule for them.
+For an early equity grid without source column IDs, `column_dimension.source_index`
+uses `physical:4` through `physical:51` for the one-based positions following
+the three leading slots. Compare the complete header path before comparing
+columns between reports. These positions are local to the individual grid.
+
 ## Existing local catalogs
 
 Set `KAPFINANCE_CATALOG` to an existing Kapfinance catalog file, pass
@@ -111,6 +385,25 @@ groups require the full name.
 Statement replay from an explicit catalog requires the recorded parser
 profile. If that profile is unavailable, the query raises
 `UnsupportedStatementError`.
+
+Kapfinance 2.2.0 uses SQLite indexes for company, nominal
+quarter, report ID and execution lookups. Existing schema v3 catalogs
+remain readable without the new indexes. Explicit `catalog=` queries and
+offline cache reads never install indexes. The internal catalog writer
+installs missing indexes when it opens a database for writing. The
+company and quarter index uses SQLite's JSON functions when available.
+
+Use `period=` to narrow discovery to a filing quarter or `report_id=` to
+select an exact physical report. Observation dates remain independent
+of nominal quarters. A comparative column from a later filing can still
+match an earlier date range. The query checks competing interpretations
+before choosing a version.
+
+Within one call, the parsers reuse the source bytes and statement layout
+checked against the stored metadata execution. A subsequent call checks
+the catalog again. This works independently of the public KAP discovery
+refresh interval. Directory queries with `data_path=` continue to run
+without SQLite.
 
 Use KAP's detailed disclosure search to identify historical filings. Supply
 the catalog files that contain the corresponding original reports. Keep every
@@ -148,14 +441,14 @@ environment used for subsequent reads.
 from uuid import uuid4
 
 from kapfinance._catalog_interpretations import SQLiteCatalog
-from kapfinance.enumeration import Status, _REMEDIATION_CONFIG, enumerate_source
+from kapfinance.enumeration import Status, _enumerate_archive
 from kapfinance.metadata import extract_metadata
 from kapfinance.source import ingest_file
 
 catalog = SQLiteCatalog("/private/history.sqlite3")
 for path in original_archive_members:
     source = ingest_file(path, source_namespace="local-kap-archive")
-    enumeration = enumerate_source(source, config=_REMEDIATION_CONFIG)
+    enumeration = _enumerate_archive(source)
     if enumeration.interpretation.status is not Status.COMPLETE:
         raise ValueError(f"Unsupported report layout in {path}")
     metadata = extract_metadata(source, enumeration.interpretation)
@@ -170,19 +463,21 @@ Then pass `catalog="/private/history.sqlite3"` to `Company`. Generic web
 exports without an archive report group require an existing verified cache
 entry for lookup by report ID.
 
-All four methods accept the same keyword arguments.
+The individual statement methods and `statements()` share these keyword
+arguments. See [income intervals](#income-intervals-and-comprehensive-income)
+for the additional income options.
 
 | Argument | Behavior |
 | --- | --- |
 | `period` | Exact source-backed nominal filing quarter, for example `"2026-Q2"`. |
 | `start`, `end` | Inclusive filters on each observation's actual `period_end`. Accept a Python `date` or `"YYYY-MM-DD"`. Within a relevant filing quarter, the range applies after version selection. |
 | `scope` | `"consolidated"`, `"unconsolidated"`, or `"unknown"`. A statement-level selection overrides the company default. Without either selection, multiple matching scopes raise `AmbiguousDataError`. |
-| `filing` | `"latest"` (default) or `"first"` by publication date per nominal quarter and scope. `"all"` keeps distinct physical filings. Use a local catalog for `"first"` and `"all"`. |
+| `filing` | `"latest"` (default) or `"first"` by publication date per nominal quarter and scope. `"all"` keeps distinct physical filings. Use a directory or catalog for `"first"` and `"all"`. |
 | `report_id` | Select one physical filing using its `report_id` from a previous result. Other filters still apply. |
-| `as_of` | End-of-day cutoff on the source publication calendar using a Python `date` or `"YYYY-MM-DD"`. Filings with unknown or later publication dates are excluded before version selection. Supply a local catalog for daily point-in-time queries. |
+| `as_of` | End-of-day cutoff on the source publication calendar using a Python `date` or `"YYYY-MM-DD"`. Filings with unknown or later publication dates are excluded before version selection. Supply a directory or catalog covering the required history. |
 | `comparative` | Include comparative observations. By default only source headers marked current are returned. |
 | `standardized` | Add canonical IDs, labels, mapping statuses, candidate IDs and registry provenance. |
-| `presentation` | `"full"` (default) keeps the existing columns and dtypes. `"simple"` keeps one row per observation and puts source locators in the `source` column. |
+| `presentation` | `"full"` (default) keeps the existing columns and dtypes. `"simple"` keeps one row per observation and puts source locators in the `source` column. [`"wide"`](#wide-statements) puts periods on columns. |
 
 ## Values and standardization
 

@@ -124,11 +124,50 @@ def _token(node: _Element, prefix: str) -> Optional[str]:
     return tokens[0] if len(tokens) == 1 else None
 
 
+def _physical_paths(rows: List[_Element]) -> Dict[int, Tuple[int, ...]]:
+    """Independently expand the early equity header into paths of source byte offsets."""
+    if len(rows) < 6 or len(rows[0].children) != 1 or rows[0].children[0].attrs.get("rowspan") != "6":
+        return {}
+    paths: Dict[int, Tuple[int, ...]] = {}
+    pending = [(slot, ()) for slot in range(48)]
+    for level, row in enumerate(rows[1:6], 1):
+        children = []
+        previous_group = ()
+        for node in row.children:
+            span = node.attrs.get("colspan", "0")
+            if not pending or not re.fullmatch(r"[0-9]{1,2}", span):
+                return {}
+            slot, parent = pending[0]
+            width = int(span)
+            if width:
+                if (width > len(pending) or node.attrs.get("rowspan") is not None
+                        or pending[:width] != [(slot + i, parent) for i in range(width)]):
+                    return {}
+                previous_group = parent + (node.start,)
+                children.extend((slot + i, previous_group) for i in range(width))
+            else:
+                if node.attrs.get("rowspan") != str(6 - level):
+                    return {}
+                if "taxonomy-dimensional-header-abstract-cell" in node.classes():
+                    if not previous_group or previous_group[:-1] != parent:
+                        return {}
+                    parent = previous_group
+                paths[slot] = parent + (node.start,)
+                previous_group = ()
+            del pending[:max(1, width)]
+        if pending:
+            return {}
+        pending = children
+    return paths if not pending and len(paths) == 48 else {}
+
+
 def _dimension_matches(raw: bytes, cell: AmountCell, node: _Element,
-                       headers: Dict[int, _Element]) -> bool:
+                       headers: Dict[int, _Element], value_index: int,
+                       paths: Dict[int, Tuple[int, ...]]) -> bool:
     dimension = cell.column_dimension
     if dimension is None or not dimension.path:
         return False
+    physical = dimension.source_index.startswith("physical:")
     parent = "0"
     for header in dimension.path:
         original = headers.get(header.evidence.span.start_byte)
@@ -137,10 +176,17 @@ def _dimension_matches(raw: bytes, cell: AmountCell, node: _Element,
                     header.class_raw, header.parent_raw, header.column_id_raw,
                     header.colspan_raw, header.rowspan_raw, header.first_col_span_raw)):
             return False
+        if physical:
+            continue
         subtotal_parent = _token(original, "abstract-parent-")
         if (subtotal_parent if subtotal_parent is not None else original.attrs.get("parent")) != parent:
             return False
         parent = _token(original, "span-index-")
+    if physical:
+        return (dimension.source_index == f"physical:{value_index + 4}"
+                and paths.get(value_index) == tuple(h.evidence.span.start_byte for h in dimension.path)
+                and not any(token.startswith("col-order-class-") for token in node.classes())
+                and dimension.is_subtotal == ("taxonomy-dimensional-header-abstract-cell" in original.classes()))
     index = _token(original, "col-index-") or _token(original, "col-abstract-index-")
     if index is None and parent and original.attrs.get("first-col-span", "").isdigit():
         index = str(int(parent) + int(original.attrs["first-col-span"]) + 1)
@@ -151,7 +197,7 @@ def _dimension_matches(raw: bytes, cell: AmountCell, node: _Element,
 def _binding_matches(raw: bytes, result: GeneralStatement, cell: AmountCell,
                      row_index: int, value_index: int, node: _Element,
                      rows: List[_Element], contexts: Dict[str, StatementContext],
-                     headers: Dict[int, _Element]) -> bool:
+                     headers: Dict[int, _Element], paths: Dict[int, Tuple[int, ...]]) -> bool:
     context = cell.context
     if context is None or contexts.get(context.evidence_id) != context:
         return False
@@ -163,7 +209,8 @@ def _binding_matches(raw: bytes, result: GeneralStatement, cell: AmountCell,
         rowspan = anchor.attrs.get("rowspan", "")
         return (rowspan.isascii() and rowspan.isdigit()
                 and context.row_ordinal < row_index < context.row_ordinal + int(rowspan)
-                and cell.dimension_context is None and _dimension_matches(raw, cell, node, headers))
+                and cell.dimension_context is None
+                and _dimension_matches(raw, cell, node, headers, value_index, paths))
 
     marker = _token(node, "col-order-class-")
     if marker is not None and marker != str(value_index + 4):
@@ -251,6 +298,7 @@ def verify_cells(raw: bytes, result: GeneralStatement, witness: StatementWitness
     rows = [row for group in table.children if group.tag == "tbody" for row in group.children]
     headers = {cell.start: cell for row in rows for cell in row.children
                if any(token.startswith("taxonomy-dimensional-header") for token in cell.classes())}
+    paths = _physical_paths(rows) if presentation.role_raw in _ARCHIVE_EQUITY_ROLES else {}
     witnesses = {item.observation_id: item for item in result.metadata.observations}
     contexts = {context.evidence_id: context for context in result.presentation.contexts}
     for context in contexts.values():
@@ -310,7 +358,7 @@ def verify_cells(raw: bytes, result: GeneralStatement, witness: StatementWitness
                 yield "parser_defect", "binding_on_unsupported_row"
             if result_row.issue is None:
                 if _binding_matches(raw, result, cell, row_index, value_index,
-                                    node, rows, contexts, headers):
+                                    node, rows, contexts, headers, paths):
                     yield "cells", "binding_verified"
                 else:
                     yield "parser_defect", "context_or_dimension_binding"

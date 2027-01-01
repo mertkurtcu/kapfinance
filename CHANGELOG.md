@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.2.0
+
+- Read extracted English KAP reports offline with `Company(data_path=...)`.
+  Filter by filename disclosure digits or pin exact report bytes by ID.
+- Added support for selected historical general and holding layouts with
+  balance sheet role `210000` and cash flow role `520000`.
+- Added `reports()` to list visible versions and `statements()` to read four
+  tables together using the same verified source for each selected filing.
+- Added `comprehensive_income_statement()` and optional cumulative and
+  explicit three-month income filters. Missing quarters stay unavailable.
+- Added `presentation="wide"` with exact amounts, separate period and
+  dimension labels, per-cell evidence and explicit conflict errors.
+- Indexed SQLite company, period, execution and cache lookups. Existing
+  schema v3 catalogs remain readable without installing indexes.
+
+Existing statement calls retain their defaults. The legacy
+`FinancialDataManager` API, MIT license and runtime requirements are
+unchanged. Directory queries depend on the original files remaining
+available. Keep private reports and catalogs outside the repository.
+
 ## 2.1.0
 
 - Added explicit quarter coverage and `CoverageError` for incomplete date

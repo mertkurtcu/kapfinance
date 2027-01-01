@@ -36,6 +36,8 @@ _OCI = ("profit_plus_oci", (
     ("total comprehensive income", "total comprehensive income (loss)"),
 ))
 _RULES = {
+    "general_role_210000": (_BALANCE, _BALANCE_COMPONENTS), "holding_role_210000": (_BALANCE, _BALANCE_COMPONENTS),
+    "general_role_520000": (_CASH,), "holding_role_520000": (_CASH,),
     "general_role_210015": (_BALANCE, _BALANCE_COMPONENTS), "banks_role_210011": (_BALANCE,),
     "insurance_role_210004": (_BALANCE,),
     "general_role_520003": (_CASH,), "banks_role_510007": (_CASH,), "insurance_role_510004": (_CASH,),

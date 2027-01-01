@@ -445,21 +445,21 @@ class SQLiteCatalog(SQLiteSourceCatalog):
         with self._transaction() as connection:
             self._check_external_execution(connection, stage, execution_id)
             if stage == "enumeration":
-                run = _read_enumeration_run(connection, execution_id)
-                if run is None:
+                stored = _read_enumeration_binding(connection, execution_id)
+                if stored is None:
                     raise CatalogDependencyError("Missing enumeration execution")
+                run, source = stored
                 enumeration = run.interpretation
             elif stage == "metadata":
-                row = _read_metadata_run(connection, execution_id)
-                if row is None:
+                binding = _read_metadata_binding(connection, execution_id)
+                if binding is None:
                     raise CatalogDependencyError("Missing metadata execution")
-                run, config = row
-                enumeration = _read_enumeration(connection, _key(run.enumeration_key))
+                run, config = binding.run, binding.config
+                source, enumeration = binding.source, binding.enumeration
             else:
                 raise ValueError("Unknown catalog execution stage")
             if enumeration.parser_profile != ParserProfile.current():
                 return "PROFILE_UNAVAILABLE"
-            source = _load_source(connection, run.capture.capture_id)
             if type(run) is EnumerationRun:
                 verify_source_interpretation(source, enumeration)
             elif run.interpretation is not None:
@@ -611,6 +611,14 @@ def _read_enumeration(connection: sqlite3.Connection, key: str) -> EnumerationIn
 
 
 def _read_enumeration_run(connection: sqlite3.Connection, execution_id: UUID) -> Optional[EnumerationRun]:
+    stored = _read_enumeration_binding(connection, execution_id)
+    return None if stored is None else stored[0]
+
+
+def _read_enumeration_binding(
+    connection: sqlite3.Connection, execution_id: UUID,
+) -> Optional[Tuple[EnumerationRun, IngestedSource]]:
+    """Return the execution together with the source checked against its capture."""
     row = connection.execute("""
         SELECT payload, capture_id, interpretation_key FROM enumeration_runs WHERE execution_id = ?
     """, (str(execution_id),)).fetchone()
@@ -621,13 +629,33 @@ def _read_enumeration_run(connection: sqlite3.Connection, execution_id: UUID) ->
     if (row[1] != str(run.capture.capture_id) or source is None or source.capture != run.capture
             or _read_enumeration(connection, row[2]) != run.interpretation):
         raise CatalogIntegrityError("Stored enumeration execution binding mismatch")
-    return run
+    return run, source
+
+
+@dataclass(frozen=True)
+class _MetadataBinding:
+    """One execution and its checked dependencies from the same SQLite read."""
+
+    execution_id: UUID
+    run: MetadataRun
+    config: MetadataConfig
+    source: IngestedSource
+    enumeration: EnumerationInterpretation
 
 
 def _read_metadata_run(connection: sqlite3.Connection, execution_id: UUID
                        ) -> Optional[Tuple[MetadataRun, MetadataConfig]]:
+    binding = _read_metadata_binding(connection, execution_id)
+    return None if binding is None else (binding.run, binding.config)
+
+
+def _read_metadata_binding(
+    connection: sqlite3.Connection, execution_id: UUID,
+) -> Optional[_MetadataBinding]:
+    """Keep the source and enumeration already read for binding validation."""
     row = connection.execute("""
-        SELECT r.payload, r.config_json, r.capture_id, r.enumeration_key, r.snapshot_key, i.payload
+        SELECT r.payload, r.config_json, r.capture_id, r.enumeration_key, r.snapshot_key,
+               i.payload, i.report_id, i.enumeration_key
         FROM metadata_runs AS r LEFT JOIN metadata_interpretations AS i ON i.snapshot_key = r.snapshot_key
         WHERE r.execution_id = ?
     """, (str(execution_id),)).fetchone()
@@ -644,6 +672,8 @@ def _read_metadata_run(connection: sqlite3.Connection, execution_id: UUID
             or (candidate is None and row[4] is not None)
             or (candidate is not None and (config != candidate.config
                                            or row[4] != _key(candidate.snapshot_key)
-                                           or row[5] != candidate.to_json()))):
+                                           or row[5] != candidate.to_json()
+                                           or row[6] != candidate.report_metadata.report_ref.report_id
+                                           or row[7] != row[3]))):
         raise CatalogIntegrityError("Stored metadata execution binding mismatch")
-    return run, config
+    return _MetadataBinding(execution_id, run, config, source, upstream)

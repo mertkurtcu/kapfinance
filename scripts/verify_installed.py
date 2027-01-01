@@ -22,12 +22,14 @@ def main() -> None:
             "assert root not in Path(kapfinance.__file__).resolve().parents; "
             "assert root not in Path(kapfinance.company.__file__).resolve().parents; "
             "assert root not in Path(kapfinance.models.__file__).resolve().parents; "
-            "assert kapfinance.__version__ == metadata.version('kapfinance') == '2.1.0'; "
+            "assert kapfinance.__version__ == metadata.version('kapfinance') == '2.2.0'; "
             "assert {'Company', 'FinancialDataManager'} <= set(kapfinance.__all__); "
+            "assert all(callable(getattr(kapfinance.Company, method)) for method in "
+            "('reports', 'statements', 'comprehensive_income_statement')); "
             "print('Installed package:', kapfinance.__file__)"
         )
         subprocess.run([sys.executable, "-I", "-c", smoke], cwd=target, env=env, check=True)
-        subprocess.run([sys.executable, "-I", "-m", "pytest", "-q", "-p", "no:cacheprovider", str(target / "tests")],
+        subprocess.run([sys.executable, "-I", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", str(target / "tests")],
                        cwd=target, env=env, check=True)
 
 

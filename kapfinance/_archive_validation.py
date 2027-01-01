@@ -22,7 +22,8 @@ from ._general_statement import GeneralStatement, LayoutIssue, _VerifiedStatemen
 from ._statement_layouts import _LAYOUTS
 from .enumeration import (
     EnumerationConfig, EnumerationInterpretation, EvidenceKind, IssueCode, Status,
-    _ARCHIVE_EQUITY_ROLES, _CELL_ARCHIVE_CONFIG, _REMEDIATION_CONFIG, enumerate_source,
+    _ARCHIVE_EQUITY_ROLES, _CELL_ARCHIVE_CONFIG, _EXTENDED_ADAPTERS, _REMEDIATION_CONFIG,
+    _enumerate_archive, enumerate_source,
 )
 from .metadata import MetadataConfig, PeriodKind, extract_metadata
 from .models import Scope
@@ -218,13 +219,14 @@ def _validate_member(report: _Report, root: Path, member: _Member,
         enumeration = enumerate_source(source)
         if _recoverable_roles(enumeration.interpretation):
             enumeration = enumerate_source(source, config=_CELL_ARCHIVE_CONFIG)
-        if _recoverable_roles(enumeration.interpretation):
-            review = enumerate_source(source, config=_REMEDIATION_CONFIG)
+        if (_recoverable_roles(enumeration.interpretation)
+                or any(issue.detail_code == "UNAPPROVED_TAG" for issue in enumeration.interpretation.diagnostics)):
+            review = _enumerate_archive(source)
             if review.interpretation.status is Status.COMPLETE:
                 enumeration = review
         tables = None
         current = enumeration.interpretation
-        if (current.status is Status.COMPLETE and current.config != _REMEDIATION_CONFIG
+        if (current.status is Status.COMPLETE and current.config.adapter_id not in _EXTENDED_ADAPTERS
                 and b"Pre-Previous" in raw):
             stage = "enumeration_evidence"
             tables = statement_rows(raw, current)

@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from . import _kap_public as public
 from ._catalog import CatalogError, CatalogIntegrityError, SQLiteSourceCatalog
-from ._catalog_interpretations import SQLiteCatalog, _read_metadata_run, _read_uuid
+from ._catalog_interpretations import SQLiteCatalog, _read_metadata_binding, _read_uuid
 from ._company_catalog import CatalogFiling
 from ._statement_layouts import _COMPANY_ROLES
 from .company import AmbiguousDataError, CoverageError, DataUnavailableError, UnsupportedStatementError, _coverage
@@ -84,6 +84,14 @@ class KapCache:
                     checked REAL NOT NULL,
                     PRIMARY KEY (ticker, disclosure, report_id)
                 )
+            """)
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS kap_versions_by_report
+                ON kap_filing_versions(ticker, report_id, execution_id)
+            """)
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS kap_versions_by_disclosure
+                ON kap_filing_versions(ticker, disclosure, checked DESC, report_id, execution_id)
             """)
         return catalog
 
@@ -240,11 +248,12 @@ class KapCache:
     @staticmethod
     def _records(catalog: SQLiteSourceCatalog, executions: list[str]) -> list[CatalogFiling]:
         with catalog._transaction() as db:
-            result = []
-            for execution in executions:
+            records = {}
+            for execution in dict.fromkeys(executions):
                 key = _read_uuid(execution)
-                stored = _read_metadata_run(db, key)
-                if stored is None or stored[0].interpretation is None:
+                binding = _read_metadata_binding(db, key)
+                if binding is None or binding.run.interpretation is None:
                     raise CatalogIntegrityError("KAP cache entry lacks an admitted metadata execution")
-                result.append(CatalogFiling(catalog, key, stored[0].interpretation))
-            return result
+                records[execution] = CatalogFiling(catalog, key, binding.run.interpretation, binding)
+            # Preserve multiplicity for discovery's duplicate-identity check.
+            return [records[execution] for execution in executions]

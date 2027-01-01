@@ -12,7 +12,7 @@ from lxml import etree
 
 from . import _html_boundary as lexical
 from . import metadata as m
-from .enumeration import _COMPARATIVE_BALANCE_ROLES, _REMEDIATION_ADAPTER, _qualified_roles, _statement_regions
+from .enumeration import _COMPARATIVE_BALANCE_ROLES, _EXTENDED_ADAPTERS, _qualified_roles, _statement_regions
 
 DATE = r'[0-9]{2}\.[0-9]{2}\.[0-9]{4}'
 PERIOD = re.compile(rf'(Current Period|Previous Period)( 3 Months)? ({DATE})(?: - ({DATE}))?')
@@ -56,7 +56,7 @@ class Acquisition:
     def __init__(self, source, enumeration, config):
         self.raw, self.digest, self.config = source.raw_bytes, source.document.sha256, config
         self.qualified_roles = _qualified_roles(enumeration.config)
-        self.comparative_grids = enumeration.config.adapter_id == _REMEDIATION_ADAPTER
+        self.comparative_grids = enumeration.config.adapter_id in _EXTENDED_ADAPTERS
         self.lex = lexical.scan(self.raw, enumeration.config)
         parser = lexical.restricted_parser()
         self.root = etree.fromstring(self.raw, parser)

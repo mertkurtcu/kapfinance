@@ -1,5 +1,7 @@
 """Internal entry point for the general-company balance sheet."""
 
+from dataclasses import replace
+
 from ._general_statement import GeneralStatement as BalanceSheet
 from ._general_statement import StatementRow as BalanceSheetRow
 from ._general_statement import LayoutIssue, StatementLayout, ValueStatus, parse_statement
@@ -17,6 +19,7 @@ _LAYOUT = StatementLayout(
         "UZUN VADELİ YÜKÜMLÜLÜKLER", "ÖZKAYNAKLAR",
     ),
 )
+_HISTORICAL_LAYOUT = replace(_LAYOUT, role="general_role_210000")
 
 
 def parse_balance_sheet(
@@ -24,4 +27,5 @@ def parse_balance_sheet(
     metadata: MetadataInterpretation,
 ) -> BalanceSheet:
     """Replay upstream proofs and read the general balance sheet in source order."""
-    return parse_statement(source, enumeration, metadata, _LAYOUT)
+    layout = _HISTORICAL_LAYOUT if metadata.statements[0].role_raw == _HISTORICAL_LAYOUT.role else _LAYOUT
+    return parse_statement(source, enumeration, metadata, layout)

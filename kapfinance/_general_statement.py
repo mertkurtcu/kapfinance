@@ -196,6 +196,8 @@ def _column_order_agrees(classes: Tuple[str, ...], logical_column: int, column: 
     markers = tuple(token for token in classes if token.startswith(_COLUMN_ORDER))
     dimension = column.column_dimension
     if dimension is not None:
+        if dimension.source_index.startswith("physical:"):
+            return not markers and dimension.source_index == f"physical:{logical_column}"
         return markers == (f"{_COLUMN_ORDER}{dimension.source_index}",)
     return not markers or markers == (f"{_COLUMN_ORDER}{logical_column}",)
 
@@ -275,6 +277,11 @@ def _row_number(classes: Tuple[str, ...], role: str) -> Optional[str]:
     if len(candidates) == 1 and re.fullmatch(r"[0-9]+", candidates[0]):
         return candidates[0]
     return None
+
+
+def source_row_token(row: StatementRow, role: str) -> Optional[str]:
+    """Read the template's row number using HTML class separators."""
+    return _row_number(tuple(re.split(r"[ \t\r\n\f]+", row.raw_class or "")), role)
 
 
 def _typed_parent(source: Acquisition, row: _Element, role: str) -> bool:

@@ -2,13 +2,13 @@
 
 from dataclasses import replace
 
-from ._balance_sheet import _LAYOUT as _GENERAL_BALANCE
+from ._balance_sheet import _HISTORICAL_LAYOUT as _EARLY_BALANCE, _LAYOUT as _GENERAL_BALANCE
 from ._banking_balance_sheet import _LAYOUT as _BANK_BALANCE
 from ._banking_cash_flow_statement import _LAYOUT as _BANK_CASH
 from ._banking_income_statement import _LAYOUT as _BANK_INCOME
 from ._banking_oci_statement import _LAYOUT as _BANK_OCI
 from ._banking_off_balance_sheet import _LAYOUT as _BANK_OFF_BALANCE
-from ._cash_flow_statement import _LAYOUT as _GENERAL_CASH
+from ._cash_flow_statement import _HISTORICAL_LAYOUT as _EARLY_CASH, _LAYOUT as _GENERAL_CASH
 from ._income_statement import _LAYOUT as _GENERAL_INCOME
 from ._insurance_statement import (
     _BALANCE_SHEET as _INSURANCE_BALANCE, _CASH_FLOW_STATEMENT as _INSURANCE_CASH,
@@ -41,6 +41,11 @@ for _holding in _HOLDING_VARIANTS:
                      for role, layout in zip(_holding, (_GENERAL_BALANCE, _GENERAL_INCOME,
                                             _LAYOUTS[_SPLIT_GENERAL_ROLES[2]], _GENERAL_CASH))})
 
+for _early in (_EARLY_BALANCE, _EARLY_CASH):
+    _LAYOUTS[_early.role] = _early
+    _role = _early.role.replace("general_role_", "holding_role_")
+    _LAYOUTS[_role] = replace(_early, role=_role, family_name="holding company")
+
 _BALANCE_LAYOUTS = (_GENERAL_BALANCE, _BANK_BALANCE, _INSURANCE_BALANCE)
 _INCOME_LAYOUTS = (_GENERAL_INCOME, _BANK_INCOME, _INSURANCE_INCOME)
 _CASH_LAYOUTS = (_GENERAL_CASH, _BANK_CASH, _INSURANCE_CASH)
@@ -53,3 +58,8 @@ _COMPANY_ROLES = {
                           ("income statement", _INCOME_LAYOUTS), ("cash flow", _CASH_LAYOUTS))
 }
 _COMPANY_ROLES["equity statement"] = _ARCHIVE_EQUITY_ROLES
+
+# Separate comprehensive income statements are optional in supported exports.
+# Keep them outside the four required roles used by public KAP discovery.
+_COMPREHENSIVE_INCOME = "comprehensive income statement"
+_OCI_ROLES = frozenset(role for role, layout in _LAYOUTS.items() if layout.name == _BANK_OCI.name)

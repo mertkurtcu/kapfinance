@@ -44,3 +44,36 @@ Exit status is `0` for a nonempty run without hard findings, `1` for an empty ru
 | `parser_defect` | Reproduce the role or evidence category on an authorized private copy and add a minimal synthetic regression. |
 | `source_discrepancy` | Check the original displayed and title values or the reported operands. Preserve the filing as submitted. |
 | `reconciliation_unavailable` | Review the named rule and missing evidence or operand before comparing amounts. |
+
+## Fourth archive adapter
+
+Kapfinance 2.2.0 adds `kap-excel-html-single-archive-v4` for
+the following historical sequences. Every token in a row must carry the
+indicated family prefix and occur in source order.
+
+| Prefix | Role suffixes in order |
+| --- | --- |
+| `general_role_` | `210000 310003 520000 610000` |
+| `general_role_` | `210000 310000 420000 520000 610000` |
+| `holding_role_` | `210000 310004 420000 520000 610000` |
+| `holding_role_` | `210000 310004 410000 520000 610000` |
+
+Directory queries retain v3 for existing accepted reports. The new adapter
+can recover a previously rejected sequence or a historical information block.
+It accepts one optional heading reading `General Information About Financial Statements`
+and a single nonempty plain paragraph directly after the report fields.
+The paragraph supplies no authoritative period, currency, scale or scope.
+The public web adapter and previous archive profiles keep their existing decisions.
+
+The new balance and cash flow roles require the supported two-column
+instant and duration layouts respectively. Reconciliation checks reported
+balance totals, liabilities plus equity, and opening cash plus change where
+the operands are unambiguous. Account mappings stay specific to source roles.
+
+Early equity statements can contain a 48-column matrix with five levels
+of dimension headers and no explicit column or parent IDs. The parser checks
+the reviewed span pattern, subtotal positions, row blocks and full value
+width. Each physical position keeps the complete path of original header
+cells. The independent reader reconstructs that path from byte offsets and
+spans. Partial marker sets, broken spans and missing slots prevent binding.
+Reports with explicit source markers continue to use the indexed parser.

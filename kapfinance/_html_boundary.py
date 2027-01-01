@@ -32,11 +32,12 @@ _WS = re.compile(br"[ \t\r\n]*")
 _ALLOWED = frozenset("html head meta title body h1 div table tbody tr td br a i span".split())
 _VOID = frozenset(("meta", "br"))
 _WEB_EXPORT_ADAPTER = "kap-public-excel-export-v1"
+_HISTORICAL_ADAPTER = "kap-excel-html-single-archive-v4"
 _EXPORT_STYLE = "body { text-align: left; }"
 _ATTRS = frozenset("xmlns xmlns:v xmlns:o xmlns:x http-equiv content charset name class style align border cellspacing cellpadding aria-hidden title rowspan colspan parent first-col-span href column-id".split())
 _PARENTS = {
     "html": {None}, "head": {"html"}, "body": {"html"},
-    "meta": {"head"}, "title": {"head"}, "h1": {"body"},
+    "meta": {"head"}, "title": {"head"}, "h1": {"body"}, "p": {"body"},
     "div": {"body", "td", "div", "span"},
     "table": {"body", "td"}, "tbody": {"table"}, "tr": {"tbody"},
     "td": {"tr"}, "br": {"div", "td", "span"},
@@ -207,7 +208,8 @@ def scan(raw, config, on_head=None):
                 on_head(nodes)
             i = p + 1
             continue
-        if tag not in _ALLOWED and not (web_export and tag == "style"):
+        historical_note = tag == "p" and config.adapter_id == _HISTORICAL_ADAPTER
+        if tag not in _ALLOWED and not historical_note and not (web_export and tag == "style"):
             if tag in {"script", "iframe", "object", "embed", "form", "frameset", "link", "base", "img", "style", "input", "svg", "video", "audio"}:
                 reject("UNSUPPORTED", "EXTERNAL_RESOURCE_REFUSED", "LEXICAL", "ACTIVE_OR_EXTERNAL_TAG")
             reject("AMBIGUOUS", "UNASSIGNED_REPORT_REGION", "LEXICAL", "UNAPPROVED_TAG")

@@ -1,8 +1,8 @@
 # Kapfinance
 
 Kapfinance reads public financial statements from Türkiye's Public Disclosure
-Platform (KAP) into pandas DataFrames. It keeps the original reports and source
-provenance in a local SQLite cache.
+Platform (KAP) into pandas DataFrames. Query an extracted archive offline
+or use the automatic SQLite cache for public disclosures.
 
 ## Install
 
@@ -29,7 +29,7 @@ results and accepts up to four disclosures for that quarter. The cache
 rechecks discovery after 15 minutes. Use `company.refresh()` to recheck
 immediately and `offline=True` to read a saved snapshot. Set
 `KAPFINANCE_CACHE` or pass `cache_path=` to choose where reports are stored.
-Historical queries and publication cutoffs require a local catalog covering
+Historical queries and publication cutoffs require a directory or catalog covering
 the requested history. Incomplete quarter ranges raise `CoverageError` with
 the missing periods.
 
@@ -39,7 +39,54 @@ unmapped, ambiguous and conflicting matches. Set `scope="consolidated"` on
 `Company` to reuse that selection, and request `presentation="simple"` for
 fewer DataFrame columns with a per-value source locator.
 
-Use `FinancialDataManager` for previously downloaded KAP Excel files.
+### Read a local archive
+
+Point `data_path` at a trusted directory containing original English KAP
+exports named like `THYAO_1472624_2025_2.xls`. Directory queries run
+offline and create no database.
+
+```python
+import kapfinance as kf
+
+local = kf.Company("THYAO", data_path="FinancialTable", scope="consolidated")
+reports = local.reports(period="2025-Q2")
+tables = local.statements(period="2025-Q2", standardized=True)
+income = tables["income_statement"]
+```
+
+[`reports()` and `statements()`](https://github.com/mertkurtcu/kapfinance/blob/main/docs/COMPANY_API.md#report-listings-and-grouped-statements)
+also work with explicit catalogs and the automatic KAP cache. The listing
+shows visible versions. The grouped query defaults to the latest version
+per quarter and reads all four tables together.
+
+Use [income selections](https://github.com/mertkurtcu/kapfinance/blob/main/docs/COMPANY_API.md#income-intervals-and-comprehensive-income)
+to read only the cumulative or explicitly reported three-month columns.
+
+```python
+cumulative = local.income_statement(period="2025-Q2", duration="cumulative")
+quarter = local.income_statement(period="2025-Q2", duration="three_month")
+comprehensive = local.comprehensive_income_statement(period="2025-Q2", duration="three_month")
+```
+
+Kapfinance keeps all reported intervals by default. A missing
+three-month column stays unavailable, including in the first quarter.
+
+For a [wide statement](https://github.com/mertkurtcu/kapfinance/blob/main/docs/COMPANY_API.md#wide-statements), put accounts
+on rows and reported intervals on columns. Each cell keeps its exact
+amount in the reported units.
+
+```python
+wide = local.balance_sheet(period="2025-Q2", comparative=True, presentation="wide")
+source = wide.attrs["observations"][wide.index[0], wide.columns[0]]
+print(source["report_id"], source["value_span"])
+```
+
+Use an explicit quarter to limit reads to that filing period. Historical
+layouts outside the supported archive profiles raise `UnsupportedStatementError`.
+See [local directory queries](https://github.com/mertkurtcu/kapfinance/blob/main/docs/COMPANY_API.md#local-directory-queries)
+for filename filters, observation dates and historical replay limits.
+
+The legacy `FinancialDataManager` workflow remains available for local files.
 
 ```python
 from kapfinance import FinancialDataManager

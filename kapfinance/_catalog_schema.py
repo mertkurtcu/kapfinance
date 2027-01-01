@@ -3,6 +3,38 @@
 import sqlite3
 
 
+# SQLite matches expression indexes by expression, so discovery and DDL
+# must use the same paths into the canonical metadata serialization.
+_REPORT = "$.data.report_metadata.data"
+_GROUP = f"json_extract(payload, '{_REPORT}.filename_report_group') COLLATE NOCASE"
+_YEAR = f"json_extract(payload, '{_REPORT}.nominal_fiscal_year')"
+_QUARTER = f"json_extract(payload, '{_REPORT}.nominal_fiscal_quarter')"
+
+
+def supports_json(connection: sqlite3.Connection) -> bool:
+    """Allow older SQLite builds without the optional JSON functions."""
+    try:
+        connection.execute("SELECT json_extract('{}', '$')")
+    except sqlite3.OperationalError as exc:
+        if "no such function" not in str(exc):
+            raise
+        return False
+    return True
+
+
+def add_query_indexes(connection: sqlite3.Connection) -> None:
+    """Add derived lookup indexes on writable initialization without changing v3 rows."""
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS metadata_runs_by_snapshot
+        ON metadata_runs(snapshot_key, execution_id)
+    """)
+    if supports_json(connection):
+        connection.execute(f"""
+            CREATE INDEX IF NOT EXISTS metadata_by_company_period
+            ON metadata_interpretations({_GROUP}, {_YEAR}, {_QUARTER}, report_id)
+        """)
+
+
 def make_immutable(connection: sqlite3.Connection, table: str, key: str) -> None:
     """Protect a table with a single primary key from mutation and replacement."""
     for operation in ("UPDATE", "DELETE"):

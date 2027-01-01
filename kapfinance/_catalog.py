@@ -8,7 +8,7 @@ import sqlite3
 from typing import Iterator, Optional, Tuple, Union
 from uuid import UUID
 
-from ._catalog_schema import add_interpretation_schema, add_provenance_schema, make_immutable
+from ._catalog_schema import add_interpretation_schema, add_provenance_schema, add_query_indexes, make_immutable
 from .capture import CaptureCollisionError, CaptureEvent, _validate_capture_id
 from .models import SourceDocument
 from .source import IngestedSource, assert_source_compatible
@@ -113,6 +113,8 @@ class SQLiteSourceCatalog:
                     add_interpretation_schema(connection)
                 add_provenance_schema(connection)
                 connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+            if initialize:
+                add_query_indexes(connection)
             yield connection
 
     def store_source(self, source: IngestedSource) -> bool:
