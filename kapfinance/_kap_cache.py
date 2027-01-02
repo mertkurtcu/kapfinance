@@ -16,7 +16,7 @@ from ._catalog import CatalogError, CatalogIntegrityError, SQLiteSourceCatalog
 from ._catalog_interpretations import SQLiteCatalog, _read_metadata_binding, _read_uuid
 from ._company_catalog import CatalogFiling
 from ._statement_layouts import _COMPANY_ROLES
-from .company import AmbiguousDataError, CoverageError, DataUnavailableError, UnsupportedStatementError, _coverage
+from ._query_contracts import AmbiguousDataError, CoverageError, DataUnavailableError, UnsupportedStatementError, _coverage
 from .enumeration import Status, _WEB_EXPORT_CONFIG, enumerate_source
 from .metadata import extract_metadata
 from .models import Evidence, EvidenceKind, ReportMetadata, ResolutionStatus
@@ -96,7 +96,8 @@ class KapCache:
         return catalog
 
     def filings(self, period: str | None, report_id: str | None,
-                *, requested: tuple[str, ...] = (), refresh: bool = False) -> list[CatalogFiling]:
+                *, requested: tuple[str, ...] = (), refresh: bool = False,
+                allow_partial: bool = False) -> list[CatalogFiling]:
         """Resolve the latest visible quarter or retrieve an explicitly cached report ID."""
         try:
             with _ACQUISITION:
@@ -110,7 +111,9 @@ class KapCache:
                 search_url, checked, listing = self._discovery(catalog, refresh)
                 latest = max(entry.period for entry in listing)
                 requested = (period,) if period is not None else requested
-                if any(quarter != latest for quarter in requested):
+                # Period discovery can report gaps while verifying the latest
+                # quarter. Do not download an export outside the requested range.
+                if any(quarter != latest for quarter in requested) and not (allow_partial and latest in requested):
                     raise CoverageError(
                         _coverage(requested, (latest,),
                                   unsupported=tuple(quarter for quarter in requested if quarter < latest)),

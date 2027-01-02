@@ -1,6 +1,6 @@
 # Kapfinance — Prioritized roadmap
 
-The [2.2.0 local archive changes](V2_2_0.md) are ready for release review.
+The [2.3.0 Company, Report and Catalog changes](V2_3_0.md) are ready for release review.
 See the [candidate verification and release checklist](RELEASE.md).
 The milestones below record the work leading to 2.0.0.
 

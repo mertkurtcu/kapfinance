@@ -15,7 +15,8 @@ from uuid import UUID
 from ._catalog import (CatalogError, CatalogIntegrityError, CatalogSchemaError, DocumentCollisionError,
                        SQLiteSourceCatalog, _APPLICATION_ID, _SCHEMA_VERSION, _load_source,
                        _read_source_conflict, _store_source)
-from ._catalog_provenance import sha, validate_portable, wire
+from ._catalog_provenance import _check_spans, sha, validate_portable, wire
+from ._catalog_schema import missing_guard
 from .capture import CaptureCollisionError, CaptureEvent, _validate_capture_id, assert_capture_compatible
 from .enumeration import (
     EnumerationInterpretation, EnumerationInterpretationCollisionError,
@@ -145,12 +146,13 @@ class SQLiteCatalog(SQLiteSourceCatalog):
     platform notes are retained as reported by the execution that supplied them.
     """
 
-    def __init__(self, path: Union[str, Path], *, trusted_manifests: Iterable[str] = ()) -> None:
+    def __init__(self, path: Union[str, Path], *, trusted_manifests: Iterable[str] = (),
+                 initialize: bool = True, read_only: bool = False) -> None:
         self._trusted_manifests = frozenset(trusted_manifests)
         if any(type(item) is not str or not re.fullmatch(r"[0-9a-f]{64}", item)
                for item in self._trusted_manifests):
             raise ValueError("Expected trusted lowercase SHA-256 manifest digests")
-        super().__init__(path)
+        super().__init__(path, initialize=initialize, read_only=read_only)
 
     def import_document(self, manifest: bytes, path: str, content: bytes, raw: bytes) -> bool:
         """Admit one trusted portable group or retain its complete conflicting input."""
@@ -472,8 +474,14 @@ class SQLiteCatalog(SQLiteSourceCatalog):
 
     def audit(self) -> None:
         """Check a consistent snapshot's SQLite storage, records, foreign keys and proofs."""
+        with self._audited_snapshot():
+            pass
+
+    @contextmanager
+    def _audited_snapshot(self) -> Iterator[sqlite3.Connection]:
+        """Keep the validated snapshot open for consistent inspection by the caller."""
         with self._transaction() as connection:
-            if (connection.execute("PRAGMA integrity_check").fetchall() != [("ok",)]
+            if (connection.execute("PRAGMA integrity_check(1)").fetchone() != ("ok",)
                     or connection.execute("PRAGMA foreign_key_check").fetchone() is not None):
                 raise CatalogIntegrityError("SQLite catalog integrity check failed")
             for digest, raw in connection.execute("SELECT sha256, raw_bytes FROM source_documents"):
@@ -483,11 +491,16 @@ class SQLiteCatalog(SQLiteSourceCatalog):
                 _load_source(connection, _read_uuid(literal))
             for row in connection.execute("SELECT * FROM source_conflicts"):
                 _read_source_conflict(row)
-            for (key,) in connection.execute("SELECT interpretation_key FROM enumeration_interpretations"):
-                _read_enumeration(connection, key)
-            mappings = {}
+            for key, size in connection.execute("""
+                    SELECT e.interpretation_key, length(d.raw_bytes) FROM enumeration_interpretations e
+                    JOIN source_documents d ON d.sha256 = e.document_sha256
+            """):
+                if _read_enumeration(connection, key).size_bytes != size:
+                    raise CatalogIntegrityError("Stored enumeration size differs from source")
+            previous_id, previous_mapping = None, None
             for key, payload, report_id, enum_key in connection.execute("""
                     SELECT snapshot_key, payload, report_id, enumeration_key FROM metadata_interpretations
+                    ORDER BY report_id
             """):
                 snapshot = _decode(MetadataInterpretation, payload)
                 upstream = _read_enumeration(connection, enum_key)
@@ -497,29 +510,43 @@ class SQLiteCatalog(SQLiteSourceCatalog):
                         or upstream.size_bytes != snapshot.document_size_bytes
                         or upstream.status is not Status.COMPLETE):
                     raise CatalogIntegrityError("Stored metadata snapshot binding mismatch")
-                if mappings.setdefault(report_id, snapshot.physical_mapping) != snapshot.physical_mapping:
+                if previous_id == report_id and previous_mapping != snapshot.physical_mapping:
                     raise CatalogIntegrityError("Stored physical statement mappings disagree")
+                previous_id, previous_mapping = report_id, snapshot.physical_mapping
             for (literal,) in connection.execute("SELECT execution_id FROM enumeration_runs"):
                 _read_enumeration_run(connection, _read_uuid(literal))
             for (literal,) in connection.execute("SELECT execution_id FROM metadata_runs"):
-                _read_metadata_run(connection, _read_uuid(literal))
+                binding = _read_metadata_binding(connection, _read_uuid(literal))
+                if binding is None:
+                    raise CatalogIntegrityError("Missing metadata execution")
+                if binding.run.interpretation is not None:
+                    try:
+                        _check_spans(binding.run.interpretation, binding.source.raw_bytes)
+                    except ValueError as exc:
+                        raise CatalogIntegrityError("Stored metadata source span mismatch") from exc
+            _check_witnesses(connection)
+            _check_conflicts(connection)
             for (proof_id,) in connection.execute("SELECT proof_id FROM external_documents"):
                 self._check_external(connection, proof_id)
             for row in connection.execute("SELECT * FROM external_conflicts"):
                 evidence_id, path, manifest, content, raw, reason, established, config = row
+                if any(type(value) is not bytes for value in (manifest, content, raw)):
+                    raise CatalogIntegrityError("Invalid external conflict payload")
                 proof_id = f"{sha(manifest)}:{path}"
                 if evidence_id != sha(wire((proof_id, sha(raw), reason, established, config, sha(content)))):
                     raise CatalogIntegrityError("Stored external conflict evidence mismatch")
+            if missing_guard(connection):
+                raise CatalogIntegrityError("Missing or altered catalog immutability trigger")
+            yield connection
 
     def backup(self, destination: Union[str, Path]) -> None:
         """Verify a consistent SQLite backup before publishing it at a fresh path."""
         target = Path(destination).absolute()
-        if target.exists() or target.is_symlink():
-            raise FileExistsError(target)
-        with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".kapfinance-", suffix=".sqlite",
-                                         delete=False) as temporary:
-            staged = Path(temporary.name)
-        try:
+        _check_backup_target(target)
+        with tempfile.TemporaryDirectory(dir=target.parent, prefix=".kapfinance-") as temporary:
+            staged = Path(temporary) / "snapshot.sqlite"
+            # The published file keeps these permissions after it leaves the private directory.
+            staged.touch(mode=0o600, exist_ok=False)
             deadline = monotonic() + 5
 
             busy_codes = (getattr(sqlite3, "SQLITE_BUSY", 5), getattr(sqlite3, "SQLITE_LOCKED", 6))
@@ -535,14 +562,17 @@ class SQLiteCatalog(SQLiteSourceCatalog):
                 version, = copy.execute("PRAGMA user_version").fetchone()
                 if (application_id, version) != (_APPLICATION_ID, _SCHEMA_VERSION):
                     raise CatalogSchemaError("Backup snapshot does not have the current catalog schema")
-            SQLiteCatalog(staged, trusted_manifests=self._trusted_manifests).audit()
+                # Publish a standalone file even when the live catalog uses a WAL.
+                if copy.execute("PRAGMA journal_mode = DELETE").fetchone() != ("delete",):
+                    raise CatalogError("Cannot prepare a standalone catalog backup")
+            SQLiteCatalog(staged, trusted_manifests=self._trusted_manifests,
+                          read_only=True, initialize=False).audit()
+            _check_backup_target(target)
             # Windows rename is exclusive; POSIX rename would overwrite the destination.
             if os.name == "nt":
                 staged.rename(target)
             else:
                 os.link(staged, target)
-        finally:
-            staged.unlink(missing_ok=True)
 
     def get_conflicts(self, execution_id: UUID) -> Tuple[CatalogConflict, ...]:
         """Load durable rejection evidence for this execution ID in both stages."""
@@ -554,6 +584,57 @@ class SQLiteCatalog(SQLiteSourceCatalog):
                 FROM interpretation_conflicts WHERE execution_id = ? ORDER BY id
             """, (str(execution_id),))
             return tuple(CatalogConflict(stage, execution_id, *evidence) for stage, *evidence in rows)
+
+
+def _check_backup_target(target: Path) -> None:
+    """A new database must neither inherit nor replace a SQLite journal or WAL."""
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        candidate = Path(str(target) + suffix)
+        if candidate.exists() or candidate.is_symlink():
+            raise FileExistsError(candidate)
+        if suffix and target.name.lower().endswith(suffix) and Path(str(target)[:-len(suffix)]).is_file():
+            raise FileExistsError(f"Reserved SQLite sidecar path: {target}")
+
+
+def _check_witnesses(connection: sqlite3.Connection) -> None:
+    """Foreign keys alone do not catch removal of the last capture or execution."""
+    for table, key, witnesses, reference in (
+        ("source_documents", "sha256", "source_captures", "document_sha256"),
+        ("enumeration_interpretations", "interpretation_key", "enumeration_runs", "interpretation_key"),
+        ("metadata_interpretations", "snapshot_key", "metadata_runs", "snapshot_key"),
+    ):
+        missing = connection.execute(f"""
+            SELECT {key} FROM {table}
+            EXCEPT SELECT {reference} FROM {witnesses} LIMIT 1
+        """).fetchone()
+        if missing is not None:
+            raise CatalogIntegrityError(f"Orphan record in {table} without a matching entry in {witnesses}")
+
+
+def _check_conflicts(connection: sqlite3.Connection) -> None:
+    """Check the structure of rejected evidence without admitting it as a valid run."""
+    for stage, identity, reason, message, incoming, config, established, old_config in connection.execute("""
+        SELECT stage, execution_id, reason, message, incoming_json, config_json,
+               established_json, established_config_json FROM interpretation_conflicts
+    """):
+        _read_uuid(identity)
+        if not reason or not message or (stage == "metadata") != (config is not None):
+            raise CatalogIntegrityError("Invalid interpretation conflict details")
+        if reason != "invalid_run":
+            if stage == "metadata":
+                run = _decode(MetadataRun, incoming)
+                settings = _decode(MetadataConfig, config)
+                if run.interpretation is not None and run.interpretation.config != settings:
+                    raise CatalogIntegrityError("Conflicting metadata configuration mismatch")
+            else:
+                _decode(EnumerationRun, incoming)
+        if reason == "execution_collision":
+            table = "metadata_runs" if stage == "metadata" else "enumeration_runs"
+            fields = "payload, config_json" if stage == "metadata" else "payload, NULL"
+            row = connection.execute(f"SELECT {fields} FROM {table} WHERE execution_id = ?",
+                                     (identity,)).fetchone()
+            if row != (established, old_config):
+                raise CatalogIntegrityError("Stored execution conflict evidence mismatch")
 
 
 def _admit_snapshot(connection: sqlite3.Connection, source: IngestedSource,

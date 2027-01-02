@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field, replace
 import json
 from pathlib import Path
+import re
 import sqlite3
 from typing import Iterator, Optional, Tuple
 from uuid import UUID
@@ -10,6 +11,7 @@ from uuid import UUID
 from ._catalog import CatalogError, CatalogIntegrityError, SQLiteSourceCatalog
 from ._catalog_interpretations import _MetadataBinding, _decode, _key, _read_metadata_binding, _read_uuid
 from ._catalog_schema import _GROUP, _QUARTER, _YEAR, supports_json
+from ._local_archive import archive_name
 from .enumeration import EnumerationInterpretation, ParserProfile, enumerate_source
 from .metadata import MetadataInterpretation, assert_metadata_compatible, extract_metadata
 from .source import IngestedSource
@@ -68,7 +70,7 @@ class CatalogFiling:
 
 
 def _filing_query(
-    connection: sqlite3.Connection, ticker: str, period: Optional[str], report_id: Optional[str],
+    connection: sqlite3.Connection, ticker: Optional[str], period: Optional[str], report_id: Optional[str],
 ) -> Tuple[str, tuple, bool]:
     """Build a parameterized lookup, retaining every interpretation of each matching report."""
     indexed_runs = any(row[1] == "metadata_runs_by_snapshot"
@@ -89,49 +91,116 @@ def _filing_query(
               FROM metadata_interpretations i {join}"""
     if report_id is not None:
         return sql + " WHERE i.report_id = ?", (report_id,), False
+    if ticker is None:
+        raise ValueError("A catalog lookup requires a ticker or report_id")
     if not supports_json(connection):
         return sql, (), False
     # Filename report groups are ASCII by construction. NOCASE uses the
     # same comparison as casefold for the supported filename alphabet.
     group = ticker.casefold()
+    # Older metadata records mixed-case extensions as original-name evidence
+    # without a group token. Only consult that evidence for ungrouped entries.
+    connection.create_function("archive_group", 1, _filename_group)
+    fallback = f"({_GROUP} IS NULL AND archive_group(i.payload) = ? COLLATE NOCASE)"
     if period is None:
-        return sql + f" WHERE {_GROUP} = ?", (group,), True
+        return sql + f" WHERE {_GROUP} = ? OR {fallback}", (group, group), True
     year, quarter = period.split("-Q")
     # A filter on the outer snapshot alone could hide a second, conflicting
     # interpretation of the same bytes. Select physical IDs first.
-    return sql + f""" WHERE {_GROUP} = ? AND i.report_id IN (
+    return sql + f""" WHERE ({_GROUP} = ? AND i.report_id IN (
         SELECT report_id FROM metadata_interpretations
         WHERE {_GROUP} = ? AND {_YEAR} = ? AND {_QUARTER} = ?
-    )""", (group, group, int(year), int(quarter)), True
+    )) OR {fallback}""", (group, group, int(year), int(quarter), group), True
+
+
+def _archive_group(name: str) -> Optional[str]:
+    """Apply the same archive filename grammar as Report.from_file."""
+    match = archive_name(name)
+    return match[1] if match else None
+
+
+def filing_group(metadata: MetadataInterpretation) -> Optional[str]:
+    """Use only the admitted group or the observed original filename."""
+    if metadata.report_metadata.filename_report_group is not None:
+        return metadata.report_metadata.filename_report_group
+    for observation in reversed(metadata.observations):
+        if observation.evidence.field == "original_name":
+            return _archive_group(observation.evidence.original_literal)
+    return None
 
 
 def _filename_group(payload: str) -> Optional[str]:
-    """Read only the group when SQLite cannot filter the payload directly."""
+    """Read the group and optional filename evidence without decoding statement metadata."""
+    return _index_fields(payload)[0]
+
+
+def _index_fields(payload: str) -> Tuple[Optional[str], Optional[int], Optional[int]]:
+    """Extract the same discovery fields on SQLite builds without JSON functions."""
     try:
-        group = json.loads(payload)["data"]["report_metadata"]["data"]["filename_report_group"]
+        data = json.loads(payload)["data"]
+        report = data["report_metadata"]["data"]
+        group = report["filename_report_group"]
+        if group is None:
+            for observation in reversed(data["observations"]):
+                evidence = observation["data"]["evidence"]["data"]
+                if evidence["field"] == "original_name":
+                    group = _archive_group(evidence["original_literal"])
+                    break
         if group is not None and not isinstance(group, str):
             raise ValueError("Expected a report group string")
-        return group
-    except (ValueError, KeyError, TypeError) as exc:
+        return group, report["nominal_fiscal_year"], report["nominal_fiscal_quarter"]
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise CatalogIntegrityError("Invalid filing index metadata") from exc
 
 
+def catalog_tickers(path: Path) -> Tuple[str, ...]:
+    """List archive groups from the metadata index without loading document bytes."""
+    catalog = SQLiteSourceCatalog(path, read_only=True)
+    with catalog._transaction() as connection:
+        return catalog_dimensions(connection)[0]
+
+
+def catalog_dimensions(connection: sqlite3.Connection) -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
+    """Collect only distinct archive groups and resolved nominal quarters in memory."""
+    if supports_json(connection):
+        connection.create_function("archive_group", 1, _filename_group)
+        fields = connection.execute(f"""
+            SELECT DISTINCT coalesce({_GROUP}, archive_group(payload)) COLLATE NOCASE, {_YEAR}, {_QUARTER}
+            FROM metadata_interpretations
+        """)
+    else:
+        rows = connection.execute("SELECT payload FROM metadata_interpretations")
+        fields = (_index_fields(row[0]) for row in rows)
+    tickers, periods = set(), set()
+    for group, year, quarter in fields:
+        if group is not None:
+            if not isinstance(group, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", group):
+                raise CatalogIntegrityError("Invalid archive report group")
+            tickers.add(group.upper())
+        if year is not None and quarter is not None:
+            if type(year) is not int or type(quarter) is not int or not 1 <= quarter <= 4:
+                raise CatalogIntegrityError("Invalid nominal reporting period")
+            periods.add(f"{year:04d}-Q{quarter}")
+    return tuple(sorted(tickers)), tuple(sorted(periods))
+
+
 def catalog_filings(
-    path: Path, ticker: str, *, period: Optional[str] = None, report_id: Optional[str] = None,
+    path: Path, ticker: Optional[str], *, period: Optional[str] = None, report_id: Optional[str] = None,
 ) -> Iterator[CatalogFiling]:
     """Find matching snapshots without modifying an existing catalog."""
     catalog = SQLiteSourceCatalog(path, read_only=True)
     with catalog._transaction() as connection:
         sql, params, filtered = _filing_query(connection, ticker, period, report_id)
         for key, identity, enum_key, payload, execution in connection.execute(sql, params):
-            if not filtered:
+            if ticker is not None and not filtered:
                 group = _filename_group(payload)
                 if group is None or group.casefold() != ticker.casefold():
                     continue
             metadata = _decode(MetadataInterpretation, payload)
             report = metadata.report_metadata
             if (_key(metadata.snapshot_key) != key or report.report_ref.report_id != identity
-                    or _key(metadata.enumeration_key) != enum_key or report.filename_report_group is None
-                    or report.filename_report_group.casefold() != ticker.casefold()):
+                    or _key(metadata.enumeration_key) != enum_key):
+                raise CatalogIntegrityError("Filing snapshot binding mismatch")
+            if ticker is not None and (filing_group(metadata) or "").casefold() != ticker.casefold():
                 raise CatalogIntegrityError("Filing snapshot binding mismatch")
             yield CatalogFiling(catalog, _read_uuid(execution), metadata)

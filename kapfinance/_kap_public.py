@@ -16,7 +16,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from lxml import html
 from lxml.etree import ParserError
 
-from .company import DataUnavailableError
+from ._query_contracts import DataUnavailableError
 
 
 BASE = "https://www.kap.org.tr"
